@@ -1,0 +1,4 @@
+week1_outputs/
+.venv/
+__pycache__/
+*.pyc
