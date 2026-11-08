@@ -28,6 +28,8 @@ Real-time EEG neurofeedback for desk work. NeurotechUofT R&D, 2026–27.
    python -c "import mne, numpy, scipy, matplotlib; print('All good')"
    ```
 
+On a Mac, if `python` isn't found, use `python3` instead.
+
 ## Week 1 starter script
 
 Run it on an EEG file you downloaded from OpenNeuro (.edf, .bdf, .set, .vhdr or .fif):
@@ -45,6 +47,15 @@ It prints your dataset info (sampling rate, channels, length) and saves two plot
 - `band_power.png`: theta, alpha and beta power
 
 Put the printed info and both plots in your Week 1 Google Doc (Drive → Tasks → Week 1).
+
+## What doesn't go on GitHub
+
+The `.gitignore` file keeps these out of the repo automatically, so you don't need to do anything:
+- `week1_outputs/` (your plots go in Drive, not here)
+- `.venv/` (everyone makes their own)
+- Downloaded EEG data and Python cache files
+
+Never commit raw EEG data files. They're big, and later on any data we record from people has to stay private.
 
 ## How we work
 
