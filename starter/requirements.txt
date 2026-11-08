@@ -1,1 +1,1 @@
-mne numpy scipy matplotli
+mne numpy scipy matplotlib
