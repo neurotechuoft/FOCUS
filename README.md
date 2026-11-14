@@ -62,3 +62,39 @@ Never commit raw EEG data files. They're big, and later on any data we record fr
 - **Code** lives here. From Week 2 on, work on your own branch and open a pull request.
 - **Write-ups, paper summaries and notes** go in Google Drive.
 - **Questions** go in the group chat. Stuck? Post before Saturday.
+
+## Week 2 (due Sat Nov 21)
+
+Get the latest code first: `git pull`, or download the ZIP again. Then install the two new packages:
+
+```
+pip install -r requirements.txt
+```
+
+### Signal Processing: `signal_processing/clean_eeg.py`
+
+```
+python signal_processing/clean_eeg.py path/to/your_file.edf
+```
+
+It saves `outputs/band_power_table.csv`, which Detection uses. Loading, the 2 s windows and band power already work. Your TODOs are the bandpass filter, the 60 Hz notch, and two artifact methods (a simple threshold and ICA). Compare the two and write down what worked.
+
+### Detection & ML: `detection/focus_detector.py`
+
+```
+python detection/focus_detector.py outputs/band_power_table.csv labels.csv
+```
+
+Run Signal's script first to get the table. It works on uncleaned data already. With no `labels.csv` it uses random labels so you can check everything runs, and every score should be close to 50%. Pairs: labels (TODO 1), rules (TODO 2), ML (TODO 3).
+
+### The handoff table
+
+One row per 2 s window per channel. Don't rename these columns:
+
+| window_start | channel | theta | alpha | beta |
+|---|---|---|---|---|
+| seconds from start | channel name | power in uV^2/Hz, 4 to 8 Hz | 8 to 12 Hz | 13 to 30 Hz |
+
+### Everyone
+
+Add 2 paper summaries to the Lit Review Table in Drive by Nov 21. The first tab shows what a summary should look like.
