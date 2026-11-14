@@ -19,10 +19,9 @@ Real-time EEG neurofeedback for desk work. NeurotechUofT R&D, 2026–27.
    - Windows: `.venv\Scripts\activate`
 
 3. Install the packages
-   ```bash
-   pip install -r starter/requirements.txt
-
    ```
+pip install -r starter/requirements.txt
+```
 
 4. Check it worked
    ```bash
