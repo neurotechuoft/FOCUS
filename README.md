@@ -25,7 +25,7 @@ Real-time EEG neurofeedback for desk work. NeurotechUofT R&D, 2026–27.
 
 4. Check it worked
    ```bash
-   python -c "import mne, numpy, scipy, matplotlib; print('All good')"
+   python -c "import mne, numpy, scipy, matplotlib, pandas, sklearn; print('All good')"
    ```
 
 On a Mac, if `python` isn't found, use `python3` instead.
@@ -68,8 +68,7 @@ Never commit raw EEG data files. They're big, and later on any data we record fr
 Get the latest code first: `git pull`, or download the ZIP again. Then install the two new packages:
 
 ```
-pip install -r requirements.txt
-```
+pip install -r starter/requirements.txt```
 
 ### Signal Processing: `signal_processing/clean_eeg.py`
 
