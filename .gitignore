@@ -1,4 +1,18 @@
+# outputs
 week1_outputs/
+outputs/
+
+# environment
 .venv/
 __pycache__/
 *.pyc
+
+# EEG data, never commit
+*.edf
+*.bdf
+*.set
+*.fdt
+*.vhdr
+*.vmrk
+*.eeg
+*.fif
