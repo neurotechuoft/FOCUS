@@ -3,7 +3,7 @@
 **FOCUS** = *Framework for Observing Concentration Using Signals*. NeurotechUofT R&D, 2026–2027.
 A wearable that reads EEG in real time and gives a small wrist vibration when it detects signs that the user is losing focus during desk work.
 
-> Compiled from the Software subsystem's weekly meeting slides and the 2026–27 subsystem member role postings, and refreshed every Saturday morning (Toronto time). The copy in the team repo (`Documentation/PROJECT_FOCUS.md`) is regenerated on every refresh, so edits made there are overwritten. Post corrections in the group chat instead.
+> Compiled from the Software subsystem's weekly meeting slides, its Workstreams doc in Drive, and the 2026–27 subsystem member role postings, and refreshed every Saturday morning (Toronto time). The copy in the team repo (`Documentation/PROJECT_FOCUS.md`) is regenerated on every refresh, so edits made there are overwritten. Post corrections in the group chat instead.
 > Sections 1–7 hold durable facts, section 8 is the current status, and section 9 has one entry per meeting.
 
 **Last updated:** 2026-11-21 (Toronto)
@@ -33,12 +33,12 @@ A wearable that reads EEG in real time and gives a small wrist vibration when it
 - **Software** owns the middle: clean the signal, then decide whether the user is drifting.
 - **Neuroscience** decides which brain signals matter and how the system is tested.
 
-**Software workstreams** (as of 2026-11-21; the lead wanted roughly 4 Signal / 6 Detection, and the Meeting #3 deck doesn't list a new split):
+**Software workstreams** (from the [Workstreams doc](https://docs.google.com/document/d/1hlz5dTGmBeWbD1fUnT3uVuyl2yzDqFFjiz5RUPNrkQA/edit) in Drive → Misc., last edited 2026-11-14; Miles is in both workstreams. Meeting #2 asked for roughly 4 Signal / 6 Detection):
 
 | Workstream | Members | Scope |
 |---|---|---|
-| Signal Processing (2) | Alp, Krish | Clean messy EEG (blinks, jaw clenches), extract the patterns we care about. Fit: math, signals, NumPy |
-| Detection & ML (8) | Thanika, Miles, Haeun, Abigayle, Jerry, Ian, Rayyan, Ibrahim | Decide focused vs distracted. Rules first, then ML. Fit: ML, stats, data |
+| Signal Processing (5) | Alp, Krish, Thanika, Miles, Jerry | Clean messy EEG (blinks, jaw clenches), extract the patterns we care about. Fit: math, signals, NumPy |
+| Detection & ML (6) | Miles, Haeun, Abigayle, Ian, Rayyan, Ibrahim | Decide focused vs distracted. Rules first, then ML. Fit: ML, stats, data |
 
 ## 3. Subsystem member role specs (2026–2027 membership postings)
 
@@ -138,7 +138,8 @@ Labels file for Detection: `window_start, label` with `1 = focused`, `0 = distra
 | Meeting Slides/ | `1KTegHu_hVRWwxCZ6TLNNzvw56E4JwR0D` | Weekly deck, titled `YYYY/MM/DD \| Meeting #N` |
 | Tasks/Week 1/ | `1uA1T2gdQU9JBvsb6wNa6q-bfhdueQDUX` | Week 1 starter-task write-ups |
 | Tasks/Week 2/ | `1WoB3UPl2XSdMEduLqmJBnTfVcM31FCjC` | Week 2 write-ups |
-| Misc./Workstreams \| Software Subsystem Project FOCUS | `1hlz5dTGmBeWbD1fUnT3uVuyl2yzDqFFjiz5RUPNrkQA` | Google Doc |
+| Misc./ | `183GigLLikmF6JxgpRFd5QYxD1kFqI1Ly` | Workstreams doc and Attendance sheet |
+| Misc./Workstreams \| Software Subsystem Project FOCUS | `1hlz5dTGmBeWbD1fUnT3uVuyl2yzDqFFjiz5RUPNrkQA` | Google Doc: who is on each Software workstream (the source for section 2) |
 | Misc./Attendance \| Project FOCUS \| Software Subsytem | `1bI5dKps_hynZECaGdev0veCxtq3_db2rDScF3yD1Hfs` | Google Sheet |
 
 The **Lit Review Table** mentioned in the slides (it has a Papers tab, goal about 20 rows, and a Datasets tab where the shared dataset is logged) is not in this folder as of 2026-11-21.
