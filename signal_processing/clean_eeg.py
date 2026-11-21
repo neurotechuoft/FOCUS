@@ -6,6 +6,12 @@ writes the band power table that Detection & ML reads.
 
     python signal_processing/clean_eeg.py path/to/your_file.edf
 
+Options:
+    --line-freq 50      power-line frequency for the notch (default: read from
+                        the file, else 60 Hz for Canada). ds008496 needs 50.
+    --artifact METHOD   threshold, ica, both or none (default: ARTIFACT_METHOD)
+    --out PATH          where to write the table (default: outputs/band_power_table.csv)
+
 Output: outputs/band_power_table.csv with one row per window per channel:
 
     window_start, channel, theta, alpha, beta
@@ -14,24 +20,21 @@ Detection's code depends on those exact column names, so don't rename them.
 If you want to add a column (for example delta, or a "bad" flag), add it to
 the end and tell Detection in the chat.
 
-What's already done for you:
-    loading, windowing (2 s windows that move every 0.5 s), band power,
-    writing the table. So the script runs end to end from day one.
-
-Your tasks (search for "TODO" in this file):
-    1. bandpass filter              in clean_eeg()
-    2. 60 Hz notch filter           in clean_eeg()
-    3. artifact method A            in is_bad_window()   (simple threshold)
+Cleaning steps (each one is marked "TODO n (done)" in the code below):
+    1. bandpass filter 1-40 Hz      in clean_eeg()
+    2. notch at the power line      in clean_eeg()
+    3. artifact method A            in is_bad_window()   (peak-to-peak threshold)
     4. artifact method B            in remove_artifacts_ica()
-    Then compare A and B and write down what worked in the Week 2 doc.
-
-Until a TODO is done, that step just passes the data through unchanged and
-prints a reminder, so nothing crashes.
+To compare methods A and B on a recording and make the before/after plot:
+    python signal_processing/compare_artifacts.py path/to/file.fif --line-freq 50
 """
 
-import sys
+import argparse
 from pathlib import Path
 
+import matplotlib
+
+matplotlib.use("Agg")  # save figures to files instead of opening windows
 import mne
 import numpy as np
 import pandas as pd
@@ -50,6 +53,19 @@ BANDS = {
 TABLE_COLUMNS = ["window_start", "channel"] + list(BANDS)
 OUT_DIR = Path("outputs")
 
+# ---------------------------------------------------------------------------
+# Cleaning settings (Signal Processing's choices, see compare_artifacts.py)
+# ---------------------------------------------------------------------------
+BANDPASS_HZ = (1.0, 40.0)
+DEFAULT_LINE_HZ = 60       # Canada. Use --line-freq 50 for data recorded at 50 Hz
+ARTIFACT_METHOD = "both"   # "threshold", "ica", "both" (ICA, then threshold) or "none"
+PTP_LIMIT_UV = None        # threshold method: a fixed limit in uV, e.g. 150, or
+PTP_FACTOR = 3.0           # None = per channel, PTP_FACTOR x that channel's median
+ICA_MAX_COMPONENTS = 15
+ICA_EYE_CORRELATION = 0.5  # ICA removes a component only if it correlates this
+ICA_FRONTAL_RATIO = 2.0    # much with Fp/AF channels AND its map is at least this
+                           # many times stronger at Fp/AF than on the rest of the head
+
 
 # ---------------------------------------------------------------------------
 # Step 1: load
@@ -64,44 +80,83 @@ def load_eeg(path):
 
 
 # ---------------------------------------------------------------------------
-# Step 2: clean (YOUR CODE)
+# Step 2: clean
 # ---------------------------------------------------------------------------
-def clean_eeg(raw):
+def clean_eeg(raw, line_freq=None, method=ARTIFACT_METHOD):
     """Return a cleaned copy of the recording."""
     raw = raw.copy()
 
-    # TODO 1: bandpass filter. Keep roughly 1 to 40 Hz.
-    # Hint: raw.filter(l_freq=..., h_freq=..., verbose="error")
-    # Why: removes slow drift (sweat, movement) and high-frequency muscle noise.
-    print("  TODO 1 not done: bandpass filter")
+    # TODO 1 (done): bandpass 1-40 Hz. Removes slow drift (sweat, movement)
+    # and high-frequency muscle noise. The 1 Hz high-pass is also what ICA
+    # needs to fit well.
+    lo, hi = BANDPASS_HZ
+    raw.filter(l_freq=lo, h_freq=hi, verbose="error")
 
-    # TODO 2: notch filter at 60 Hz (power lines in Canada are 60 Hz).
-    # Hint: raw.notch_filter(freqs=..., verbose="error")
-    # Check: if your bandpass already stops at 40 Hz, does the notch still
-    # change anything? Write down what you find.
-    print("  TODO 2 not done: 60 Hz notch")
+    # TODO 2 (done): notch at the power-line frequency (60 Hz in Canada,
+    # 50 Hz in Europe and most of Asia). Finding: once the bandpass stops at
+    # 40 Hz, the notch barely changes theta, alpha or beta (compare_artifacts.py
+    # prints by how much). We keep it so line noise stays out if anyone
+    # widens the bandpass later.
+    line_freq = line_freq or raw.info["line_freq"] or DEFAULT_LINE_HZ
+    raw.notch_filter(freqs=line_freq, verbose="error")
+    print(f"  bandpass {lo:g}-{hi:g} Hz, notch {line_freq:g} Hz")
 
-    raw = remove_artifacts_ica(raw)
+    if method in ("ica", "both"):
+        raw = remove_artifacts_ica(raw)
     return raw
 
 
-def remove_artifacts_ica(raw):
-    """Artifact method B: ICA to remove blinks (and maybe jaw clenches)."""
-    # TODO 4: use ICA to find and remove the blink component.
-    # Hints:
-    #   ica = mne.preprocessing.ICA(n_components=15, random_state=0)
-    #   ica.fit(raw)
-    #   ica.plot_components()   # look for the one that's strong at the front
-    #   ica.exclude = [...]     # the blink component number(s)
-    #   raw = ica.apply(raw)
-    # If the dataset has EOG channels, ica.find_bads_eog(raw) can pick them for you.
-    # MNE tutorial: search "mne repairing artifacts with ICA".
-    print("  TODO 4 not done: ICA artifact removal")
-    return raw
+def remove_artifacts_ica(raw, plot_path=OUT_DIR / "ica_components.png"):
+    """Artifact method B: ICA to remove blinks and eye movements.
+
+    Changes raw in place and returns it.
+    """
+    # TODO 4 (done). ICA can't find more components than channels minus one
+    # (the starter's 15 crashes on a 14-channel headset).
+    n_components = min(ICA_MAX_COMPONENTS, len(raw.ch_names) - 1)
+    ica = mne.preprocessing.ICA(n_components=n_components, random_state=0,
+                                max_iter="auto")
+    ica.fit(raw, verbose="error")
+
+    # Consumer headsets have no EOG channel (and load_eeg drops EOG anyway),
+    # so the electrodes closest to the eyes stand in for one.
+    frontal = [ch for ch in raw.ch_names if ch.upper().startswith(("FP", "AF"))]
+    if not frontal:
+        print("  ICA: no Fp/AF channel to find blinks with, nothing removed")
+        return raw
+    # Plain correlation, not MNE's default z-score: with only ~13 components a
+    # z-score above 3 is nearly impossible, so blinks would never be caught.
+    candidates, _ = ica.find_bads_eog(raw, ch_name=frontal, measure="correlation",
+                                      threshold=ICA_EYE_CORRELATION, verbose="error")
+
+    # Correlation alone isn't enough. On ds008496 it also picks a component
+    # spread evenly over the whole head (blinks mixed with signal every
+    # channel shares). Removing that one cut occipital alpha by 60%. A real
+    # eye component is concentrated at the front of the head, so keep only those.
+    maps = np.abs(ica.get_components())  # channels x components
+    is_front = np.isin(raw.ch_names, frontal)
+    if is_front.all():
+        front_ratio = np.full(maps.shape[1], np.inf)
+    else:
+        front_ratio = maps[is_front].mean(axis=0) / maps[~is_front].mean(axis=0)
+    eyes = [int(k) for k in candidates if front_ratio[k] >= ICA_FRONTAL_RATIO]
+    spared = [int(k) for k in candidates if front_ratio[k] < ICA_FRONTAL_RATIO]
+    ica.exclude = eyes
+    print(f"  ICA: {n_components} components, removed {eyes} (eye components "
+          f"matched to {', '.join(frontal)})"
+          + (f", kept whole-head {spared}" if spared else ""))
+
+    # Save the component maps so a person can check the pick: a blink
+    # component is strong at the front of the head and weak at the back.
+    if plot_path and raw.get_montage() is not None:
+        Path(plot_path).parent.mkdir(exist_ok=True)
+        figs = ica.plot_components(show=False)
+        (figs[0] if isinstance(figs, list) else figs).savefig(plot_path, dpi=120)
+    return ica.apply(raw, verbose="error")
 
 
 # ---------------------------------------------------------------------------
-# Step 3: cut into windows (done for you)
+# Step 3: cut into windows
 # ---------------------------------------------------------------------------
 def make_windows(raw):
     """Yield (start time in seconds, data array of shape channels x samples)."""
@@ -113,26 +168,35 @@ def make_windows(raw):
         yield start / sfreq, data[:, start:start + win]
 
 
-def is_bad_window(window_uv):
+def ptp_limits(raw):
+    """Per-channel peak-to-peak limit in uV for is_bad_window()."""
+    if PTP_LIMIT_UV is not None:
+        return np.full(len(raw.ch_names), float(PTP_LIMIT_UV))
+    ptps = np.array([w.max(axis=1) - w.min(axis=1) for _, w in make_windows(raw)])
+    return PTP_FACTOR * np.median(ptps, axis=0)
+
+
+def is_bad_window(window_uv, limits_uv):
     """Artifact method A: flag a window that is too noisy to trust."""
-    # TODO 3: return True if this window has a blink or jaw clench in it.
-    # Simple first try: peak-to-peak amplitude on any channel above a limit.
-    #   ptp = window_uv.max(axis=1) - window_uv.min(axis=1)
-    #   return bool((ptp > 150).any())
-    # 150 microvolts is a common starting point. Try a few values and see how
-    # many windows get thrown out. Losing more than about 20% is too strict.
-    return False
+    # TODO 3 (done): bad if any channel's peak-to-peak amplitude is over its
+    # limit. A fixed 150 uV threw out 85% of windows on the Emotiv EPOC X
+    # (ds008496), because typical amplitude differs a lot between headsets
+    # and channels (frontal channels run about 2-3x higher than occipital).
+    # So by default each channel's limit is PTP_FACTOR x its own median.
+    ptp = window_uv.max(axis=1) - window_uv.min(axis=1)
+    return bool((ptp > limits_uv).any())
 
 
 # ---------------------------------------------------------------------------
-# Step 4: band power per window (done for you)
+# Step 4: band power per window
 # ---------------------------------------------------------------------------
-def band_power_table(raw):
+def band_power_table(raw, reject=True):
     sfreq = raw.info["sfreq"]
+    limits = ptp_limits(raw) if reject else None
     rows, n_total, n_bad = [], 0, 0
     for start, window in make_windows(raw):
         n_total += 1
-        if is_bad_window(window):
+        if reject and is_bad_window(window, limits):
             n_bad += 1
             continue
         freqs, psd = welch(window, fs=sfreq, nperseg=window.shape[1])
@@ -150,20 +214,27 @@ def band_power_table(raw):
 
 # ---------------------------------------------------------------------------
 def main():
-    if len(sys.argv) < 2:
-        print("Usage: python signal_processing/clean_eeg.py path/to/file.edf")
-        sys.exit(1)
+    parser = argparse.ArgumentParser(
+        description="Clean an EEG recording and write the band power table.")
+    parser.add_argument("file", help="EEG file (.fif, .edf, .bdf, .set or .vhdr)")
+    parser.add_argument("--line-freq", type=float,
+                        help="power-line frequency in Hz (default: from the file, else 60)")
+    parser.add_argument("--artifact", choices=["threshold", "ica", "both", "none"],
+                        default=ARTIFACT_METHOD,
+                        help=f"artifact method (default: {ARTIFACT_METHOD})")
+    parser.add_argument("--out", type=Path, default=OUT_DIR / "band_power_table.csv",
+                        help="output CSV (default: outputs/band_power_table.csv)")
+    args = parser.parse_args()
 
-    OUT_DIR.mkdir(exist_ok=True)
-    raw = load_eeg(sys.argv[1])
-    print("Cleaning")
-    clean = clean_eeg(raw)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    raw = load_eeg(args.file)
+    print(f"Cleaning (artifact method: {args.artifact})")
+    clean = clean_eeg(raw, line_freq=args.line_freq, method=args.artifact)
     print("Building band power table")
-    table = band_power_table(clean)
+    table = band_power_table(clean, reject=args.artifact in ("threshold", "both"))
 
-    out = OUT_DIR / "band_power_table.csv"
-    table.to_csv(out, index=False)
-    print(f"\nSaved {len(table)} rows -> {out}")
+    table.to_csv(args.out, index=False)
+    print(f"\nSaved {len(table)} rows -> {args.out}")
     print(table.head())
 
 
