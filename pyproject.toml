@@ -7,7 +7,7 @@
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = [".", "signal_processing", "detection"]
+pythonpath = [".", "signal_processing", "detection", "pipeline"]
 addopts = "-ra"
 filterwarnings = [
     # MNE and scikit-learn warn about things that don't matter on tiny synthetic signals

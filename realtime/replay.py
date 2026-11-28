@@ -396,6 +396,10 @@ def run_replay(args):
     else:
         cal_source, cal_stop, cal_labels = source, args.calib_seconds, labels
         start_s = args.calib_seconds
+        if start_s <= 0:
+            sys.exit("--calib-seconds 0 means 'all of --calib-file', so it needs "
+                     "--calib-file. Without one, calibrate on the first N s, e.g. "
+                     "--calib-seconds 120.")
         if start_s > source.duration_s - 10:
             sys.exit(f"the file is {source.duration_s:.0f} s long: nothing left to replay "
                      f"after {start_s:g} s of calibration (use --calib-file?)")

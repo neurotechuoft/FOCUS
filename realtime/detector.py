@@ -23,7 +23,7 @@ For each window:
         ModelScorer  a pipeline from focus_detector.make_models() (LR or LDA)
                      trained at calibration; the score is its predict_proba of
                      "focused".
- 4. state = "focused" if score >= the profile's threshold, else "drifting".
+ 4. state = "focused" if score > the profile's threshold, else "drifting".
     confidence = how far the score is from the threshold: 0 right on it,
     1 as far as it can go (score 0 or 1).
 """
@@ -125,7 +125,7 @@ class FocusDetector:
             return self._unknown(window)
         score = self.scorer.score(feats)
         thr = self.threshold
-        if score >= thr:
+        if score > thr:  # strictly above, like focus_detector.rules_predict (z > threshold)
             state, confidence = "focused", (score - thr) / max(1 - thr, 1e-9)
         else:
             state, confidence = "drifting", (thr - score) / max(thr, 1e-9)

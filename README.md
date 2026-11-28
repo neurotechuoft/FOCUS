@@ -162,7 +162,7 @@ Run the same checks as CI from the repo folder before you push:
 ```
 pip install -r requirements-dev.txt
 ruff check .          # real bugs only (syntax errors, undefined names), never style
-python -m pytest      # under a minute, uses fake recordings only, downloads nothing
+python -m pytest      # 1 to 3 minutes, uses fake recordings only, downloads nothing
 ```
 
 Every pull request, into any branch, and every push to `main` or `miles/unstable` runs the **CI** workflow on GitHub. It has four checks: `lint` (the ruff check), then the whole test suite as `tests (ubuntu-latest, 3.11)`, `tests (ubuntu-latest, 3.13)` and `tests (windows-latest, 3.12)`. Merge only when every check is green.
@@ -171,6 +171,7 @@ The tests protect:
 - the cleaning steps and band power table (`tests/test_clean_eeg.py`);
 - the detector's loading, features and honest scoring (`tests/test_focus_detector.py`);
 - the table format both scripts agree on (`tests/test_handoff_contract.py`);
+- the labels rule, the events-vs-EEG clock fix and safe downloads (`tests/test_labels_and_pipeline.py`);
 - the real-time loop (`tests/test_realtime_*.py`);
 - that no EEG data, private folders, personal paths or emails get into the repo (`tests/test_repo_hygiene.py`).
 

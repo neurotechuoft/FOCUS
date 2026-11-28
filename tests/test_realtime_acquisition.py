@@ -112,6 +112,16 @@ def test_dropped_chunks_become_gaps():
     assert lost[0] == lost[1] < 40
 
 
+def test_losing_the_very_first_chunk_is_a_gap_not_a_shift():
+    # If chunk 0 is lost, the first chunk we get still sits 25 samples (0.1 s)
+    # into the recording. Treating it as sample 0 would shift every window
+    # (and every label) early by 0.1 s for the whole replay.
+    source = ArraySource(np.zeros((1000, 8)), DEFAULT_MONTAGE, drop_chunks={0})
+    first = next(iter(source.chunks()))
+    assert first.first_index == 25 and first.first_time == pytest.approx(0.1)
+    assert first.gap and first.n_missing == 25
+
+
 def test_segment_keeps_sample_counters_from_file_start():
     source = ArraySource(np.zeros((2500, 8)), DEFAULT_MONTAGE)
     first = next(iter(source.chunks(start_s=4.0)))

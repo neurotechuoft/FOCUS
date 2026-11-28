@@ -29,14 +29,19 @@ REPO = Path(__file__).resolve().parents[1]
 EEG_EXTENSIONS = (".edf", ".bdf", ".set", ".fdt", ".vhdr", ".vmrk", ".eeg", ".fif")
 PRIVATE_FOLDERS = {"outputs", "week1_outputs", ".venv", "data", "sessions", "profiles"}
 
-# A Windows path into someone's user folder, or a Mac/Linux home folder.
-WINDOWS_HOME = re.compile(r"\b[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/)\w[\w.-]*",
-                          re.IGNORECASE)
-UNIX_HOME = re.compile(r"(?<![\w.~-])/(?:Users|home)/(?!runner/)[A-Za-z0-9._-]+/")
-# An email address. Only common email endings, so code like `X@W.shape` isn't one.
+# Any absolute Windows path (a drive letter, then \ or /): shared code must use paths
+# relative to the repo, because nobody else has your drive layout. A
+# placeholder like X:\<folder> is fine.
+WINDOWS_HOME = re.compile(r"\b[A-Za-z]:(?:\\{1,2}|/)(?!<)[\w$.-]+", re.IGNORECASE)
+# A Mac/Linux home folder, a Mac volume, or a Windows drive seen from WSL.
+UNIX_HOME = re.compile(r"(?<![\w.~-])/(?:(?:Users|home|Volumes)/(?!runner/)[A-Za-z0-9._-]+/"
+                       r"|mnt/[A-Za-z]/)")
+# An email address. Only real email endings, so code like `X@W.shape` isn't one.
 EMAIL = re.compile(
     r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*"
-    r"\.(?:com|ca|org|net|edu|io|gov|ai|co|me|dev|app|info|uk|us|de|fr|cn|hk|tw|jp|kr|in|au)\b",
+    r"\.(?:com|ca|org|net|edu|io|gov|ai|co|me|dev|app|info|xyz|email|mail|live|online"
+    r"|uk|us|de|fr|nl|be|ch|at|it|es|pt|se|no|fi|dk|pl|cz|ie|eu|ru|ua|tr|il|ae|sa"
+    r"|cn|hk|tw|jp|kr|sg|my|th|vn|ph|id|in|pk|au|nz|br|mx|ar|cl|za|ng|ke|eg)\b",
     re.IGNORECASE)
 ALLOWED_EMAILS = {"leadership@neurotechuoft.ca", "git@github.com"}
 
@@ -131,13 +136,19 @@ def test_no_personal_paths_or_emails(repo_files):
     "d:" + "/" + "users" + "/" + "alex/FOCUS",
     "cd /" + "Users/alex/FOCUS",
     "cd /" + "home/alex/FOCUS",
+    "D:" + "\\" + "Projects" + "\\" + "FOCUS" + "\\data",     # any drive, not just Users
+    "D:" + "/" + "Data/alex/ds006768",
+    "ls /" + "mnt/c/" + "Users/alex",
+    "open /" + "Volumes/alex/EEG",
 ])
 def test_path_patterns_catch_personal_paths(text):
     assert WINDOWS_HOME.search(text) or UNIX_HOME.search(text)
 
 
 @pytest.mark.parametrize("text", [
-    "X:/Users/<name>/FOCUS",                 # a placeholder, not a real name
+    "X:/<folder>/FOCUS",                     # a placeholder, not a real path
+    "https://openneuro.org/datasets/ds006768",
+    r".venv\Scripts\activate",
     "https://example.com/home/page/",
     "/home/runner/work/FOCUS",               # GitHub's own CI machine
     "signal_processing/clean_eeg.py",
@@ -149,6 +160,8 @@ def test_path_patterns_ignore_normal_text(text):
 @pytest.mark.parametrize("address, allowed", [
     ("alex.smith" + "@" + "mail.utoronto.ca", False),
     ("someone" + "@" + "gmail.com", False),
+    ("someone" + "@" + "studio.nl", False),
+    ("someone" + "@" + "web.xyz", False),
     ("leadership@neurotechuoft.ca", True),
     ("noreply@anthropic.com", True),
     ("12345+alex" + "@" + "users.noreply.github.com", True),

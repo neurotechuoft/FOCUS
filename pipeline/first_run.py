@@ -95,6 +95,13 @@ def get_recording(args):
             args.bids_root
     paths = fo.fetch(args.dataset, args.subject, args.task, args.run, args.session,
                      dest=args.dest, one_recording=True)
+    # Labels can depend on the person's other runs too (ds006768's slow-hit
+    # cutoff pools all of their hits). Fetch every run's small events/sidecar
+    # files (no EEG, a few hundred KB), so the labels are the same whether you
+    # downloaded one run or all of them.
+    print("Also fetching this person's other runs' events files (text only) for the labels")
+    fo.fetch(args.dataset, args.subject, args.task, None, args.session,
+             dest=args.dest, metadata_only=True)
     recordings = fo.recordings_in(paths)
     if not recordings:
         sys.exit("Downloaded files include no EEG recording MNE can open.")

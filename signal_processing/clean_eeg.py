@@ -30,6 +30,7 @@ To compare methods A and B on a recording and make the before/after plot:
 """
 
 import argparse
+import inspect
 from pathlib import Path
 
 import matplotlib
@@ -121,8 +122,12 @@ def remove_artifacts_ica(raw, plot_path=OUT_DIR / "ica_components.png"):
         print(f"  ICA: needs at least 3 channels, this recording has "
               f"{len(raw.ch_names)}, nothing removed")
         return raw
-    ica = mne.preprocessing.ICA(n_components=n_components, random_state=0,
-                                max_iter="auto")
+    # A fixed seed, so the same file always gives the same components. MNE
+    # 1.13 renamed random_state to rng (and will drop the old name); older
+    # versions only know random_state, so use whichever this MNE has.
+    seed = ({"rng": 0} if "rng" in inspect.signature(mne.preprocessing.ICA).parameters
+            else {"random_state": 0})
+    ica = mne.preprocessing.ICA(n_components=n_components, max_iter="auto", **seed)
     ica.fit(raw, verbose="error")
 
     # Consumer headsets have no EOG channel (and load_eeg drops EOG anyway),

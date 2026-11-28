@@ -655,7 +655,8 @@ def print_feature_report(X, y, splits, top=5):
 # ---------------------------------------------------------------------------
 def evaluate(X, y, rules_feats=None, rule_feature="engagement", threshold=0.0,
              baseline_seconds=BASELINE_SECONDS, k=DEBOUNCE_K, n_splits=N_FOLDS,
-             permutations=N_PERMUTATIONS, smooth=1, seed=0, out_dir=None):
+             permutations=N_PERMUTATIONS, smooth=1, seed=0, out_dir=None,
+             random_labels=False):
     """Score Rules, Rules + debounce, LR and LDA against chance.
 
     X, y         features and labels (from load_labels), one row per window
@@ -751,7 +752,9 @@ def evaluate(X, y, rules_feats=None, rule_feature="engagement", threshold=0.0,
     print(results_markdown(results))
     below = [r["model"] for r in rows
              if r.get("null_p05") is not None and r["balanced_acc"] < r["null_p05"]]
-    if below:
+    # With random labels, one of the four models lands below the 5% line about
+    # one run in five by luck alone, so the warning would only mislead there.
+    if below and not random_labels:
         print(f"\n  Below chance (worse than 95% of the shifted labels): {', '.join(below)}. "
               "If that holds up on\n  other recordings, it points the wrong way (check the "
               "rule direction, or 0/1 swapped).")
@@ -782,6 +785,7 @@ def run_detector(table, labels_path=None, channels="mean", smooth=1, seed=0, **o
         print("Every score below should be close to 50% and no p-value should be small.")
         rng = np.random.default_rng(seed)
         X, y = feats, pd.Series(rng.integers(0, 2, len(feats)), index=feats.index)
+        options.setdefault("random_labels", True)
     return evaluate(X, y, rules_feats=rules_feats, smooth=smooth, seed=seed, **options)
 
 

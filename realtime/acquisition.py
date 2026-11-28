@@ -338,6 +338,11 @@ class ArraySource:
         start = int(round(start_s * self.sfreq))
         stop = len(self.data) if stop_s is None else min(len(self.data), int(round(stop_s * self.sfreq)))
         tracker = CounterTracker(first_index=start, sfreq=self.sfreq)
+        # Here the counter is the position in the file, so we know where the
+        # stream starts even if its very first chunk is lost. Without this, a
+        # lost first chunk would shift every later sample (and window_start)
+        # early by one chunk, with no gap logged.
+        tracker.next_counter, tracker.next_index = start, start
         rng = np.random.default_rng(self.seed)
         clock_start = None
         for first in range(start, stop, self.chunk_samples):
