@@ -114,6 +114,13 @@ def remove_artifacts_ica(raw, plot_path=OUT_DIR / "ica_components.png"):
     # TODO 4 (done). ICA can't find more components than channels minus one
     # (the starter's 15 crashes on a 14-channel headset).
     n_components = min(ICA_MAX_COMPONENTS, len(raw.ch_names) - 1)
+    # With 1 or 2 channels that leaves at most 1 component, which MNE refuses,
+    # and there is nothing to unmix anyway (e.g. bench-testing a board with
+    # only a couple of electrodes wired). Skip ICA; the threshold still runs.
+    if n_components < 2:
+        print(f"  ICA: needs at least 3 channels, this recording has "
+              f"{len(raw.ch_names)}, nothing removed")
+        return raw
     ica = mne.preprocessing.ICA(n_components=n_components, random_state=0,
                                 max_iter="auto")
     ica.fit(raw, verbose="error")
