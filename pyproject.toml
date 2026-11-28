@@ -1,0 +1,25 @@
+# Project FOCUS · Software
+# Settings for the test runner. Run every test from the repo folder with:
+#     python -m pytest
+# The scripts live in plain folders (not an installed package), so pytest adds
+# those folders to the import path. That way a test can `import clean_eeg`,
+# `import focus_detector` or `import realtime`, the same as the scripts do.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "signal_processing", "detection"]
+addopts = "-ra"
+filterwarnings = [
+    # MNE and scikit-learn warn about things that don't matter on tiny synthetic signals
+    "ignore::DeprecationWarning",
+    "ignore::FutureWarning",
+]
+
+# Lint check (CI runs `ruff check .`). Deliberately small: it only catches real
+# bugs (syntax errors, names that don't exist, `is` used to compare values),
+# never style, so nobody's pull request fails over spacing or line length.
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]

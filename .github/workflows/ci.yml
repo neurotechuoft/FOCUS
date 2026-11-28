@@ -1,0 +1,78 @@
+# Project FOCUS · Software · CI
+#
+# Runs on every pull request (into any branch) and on every push to main and
+# miles/unstable. Merge a pull request only when every check is green.
+#   lint    ruff, real bugs only (syntax errors, undefined names), never style
+#   tests   python -m pytest on Linux (Python 3.11 and 3.13) and Windows (3.12),
+#           because team members use both
+# Run the same checks on your own computer before you push:
+#   pip install -r requirements-dev.txt
+#   ruff check .
+#   python -m pytest
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, miles/unstable]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request cancels the older, unfinished run
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MPLBACKEND: Agg   # draw plots to files, never open windows
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install ruff
+        run: python -m pip install ruff
+      - name: ruff check (rules are in pyproject.toml, [tool.ruff.lint])
+        run: python -m ruff check --output-format=github .
+
+  tests:
+    name: tests (${{ matrix.os }}, ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false   # one failing system shouldn't hide results from the others
+      matrix:
+        os: [ubuntu-latest]
+        # 3.11 is the oldest Python still getting security fixes (3.10 ended
+        # Oct 2026), 3.13 is a recent one. Windows runs 3.12.
+        python-version: ["3.11", "3.13"]
+        include:
+          - os: windows-latest
+            python-version: "3.12"
+    defaults:
+      run:
+        shell: bash   # same commands on Linux and Windows, and stop at the first error
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements-dev.txt
+            starter/requirements.txt
+      - name: Install packages
+        run: python -m pip install -r requirements-dev.txt
+      - name: Show package versions
+        run: python -m pip list
+      - name: Run tests
+        run: python -m pytest -q

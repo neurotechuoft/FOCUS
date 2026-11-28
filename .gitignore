@@ -16,3 +16,10 @@ __pycache__/
 *.vmrk
 *.eeg
 *.fif
+
+# downloaded datasets, live-session folders and per-user profiles (models, baselines)
+data/
+sessions/
+profiles/
+*.joblib
+.pytest_cache/
