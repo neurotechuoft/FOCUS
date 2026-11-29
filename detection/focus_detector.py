@@ -20,7 +20,8 @@ Options (all optional, the defaults are the team's design):
                                 (beta / (alpha + theta), higher = focused),
                                 theta_beta or alpha_beta (higher = less focused)
     --threshold 0               rules threshold, in baseline spreads, fixed in advance
-    --baseline-seconds 60       start of the recording used as the personal baseline
+    --baseline-seconds 60       personal baseline: the first 60 s of clean windows
+                                (120 at the 0.5 s step), even if some were dropped
     --debounce 3                K: say "distracted" only after K distracted updates
                                 in a row, like the wristband will (1 = off)
     --channels mean             ML features: mean (average every channel), regions
@@ -75,7 +76,8 @@ FEATURE_COLUMNS = ["log_theta", "log_alpha", "log_beta",
 WINDOW_SECONDS = 2.0   # each window is 2 s long
 STEP_SECONDS = 0.5     # a new window starts every 0.5 s
 
-BASELINE_SECONDS = 60  # first minute = personal baseline for the rules score
+BASELINE_SECONDS = 60  # first minute of clean windows = personal baseline for the rules
+MIN_BASELINE_WINDOWS = 5  # a baseline smaller than this uses the whole recording instead
 DEBOUNCE_K = 3         # wristband design: buzz after 3 distracted updates in a row
 N_FOLDS = 5
 N_PERMUTATIONS = 200
@@ -255,9 +257,9 @@ def rules_score(feats, feature="engagement", baseline_seconds=BASELINE_SECONDS):
     """Personal focus score per window: how far above this person's own
     baseline the window is, in baseline spreads. Higher = more focused.
 
-    The baseline is the first `baseline_seconds` of the recording, so the
-    score is personal, not one number for everyone (per-person models worked
-    better in the papers we read).
+    The baseline is the first `baseline_seconds` of clean windows in the
+    recording (see baseline_windows()), so the score is personal, not one
+    number for everyone (per-person models worked better in the papers we read).
     """
     centre, spread = rule_baseline(feats, feature, baseline_seconds)
     return rules_score_from_baseline(feats, feature, centre, spread)
@@ -273,16 +275,76 @@ def _log_rule_feature(feats, feature):
     return np.log10(feats[feature].clip(lower=1e-12))
 
 
+def baseline_windows(times, baseline_seconds=BASELINE_SECONDS, step=None):
+    """Which windows are the personal baseline: True/False for each window start.
+
+    The baseline is the first `baseline_seconds` worth of clean windows, in
+    time order: 120 windows at the 0.5 s step, wherever they fall. When the
+    artifact step threw out part of the first minute (an amplifier still
+    settling, a burst of movement), the baseline carries on past it until it
+    has a full minute of clean data, instead of making do with whatever
+    scraps of the first 60 s are left. With nothing dropped, it is exactly
+    the first 60 s.
+
+    A recording with fewer clean windows than that uses all of them, and so
+    does baseline_seconds=np.inf (realtime/ calibration: every clean window).
+    """
+    times = np.asarray(times, dtype=float)
+    keep = np.zeros(len(times), dtype=bool)
+    wanted = _baseline_count(times, baseline_seconds, step)
+    keep[np.argsort(times, kind="stable")[:wanted]] = True
+    return keep
+
+
+def _baseline_count(times, baseline_seconds, step=None):
+    """How many clean windows make `baseline_seconds` of baseline (len(times) if np.inf)."""
+    if not np.isfinite(baseline_seconds):
+        return len(times)
+    step = step or window_step(times)
+    # ceil, so that with nothing dropped this is exactly the windows starting
+    # in the first baseline_seconds; the 1e-9 keeps 60 / 0.5 at 120, not 121
+    return max(int(np.ceil(baseline_seconds / step - 1e-9)), 0)
+
+
+def describe_baseline(times, baseline_seconds=BASELINE_SECONDS):
+    """Which windows the baseline is, in words, for the printed reports.
+
+    "the first 60 s of clean windows (120 windows, 2.5 to 133.5 s; ...)"
+    """
+    times = np.asarray(times, dtype=float)
+    if len(times) == 0:
+        return "no windows"
+    used = np.sort(times[baseline_windows(times, baseline_seconds)])
+    if len(used) < MIN_BASELINE_WINDOWS:
+        return (f"the whole recording ({len(times)} windows, since a {baseline_seconds:g} s "
+                f"baseline would have fewer than {MIN_BASELINE_WINDOWS})")
+    span = f"{len(used)} windows, {used[0]:g} to {used[-1]:g} s"
+    if not np.isfinite(baseline_seconds):
+        return f"every clean window ({span})"
+    if len(times) < _baseline_count(times, baseline_seconds):
+        return (f"the whole recording ({span}), which has less than "
+                f"{baseline_seconds:g} s of clean windows")
+    if used[-1] >= times.min() + baseline_seconds - 1e-9:
+        # Some windows in the first baseline_seconds were dropped, so it went on past them
+        span += (f"; windows were dropped early on, so it runs past the first "
+                 f"{baseline_seconds:g} s")
+    return f"the first {baseline_seconds:g} s of clean windows ({span})"
+
+
 def rule_baseline(feats, feature="engagement", baseline_seconds=BASELINE_SECONDS):
     """The (centre, spread) of the rules score's baseline: the first
-    `baseline_seconds` of feats. realtime/ calls this once, at calibration."""
+    `baseline_seconds` worth of clean windows in feats (see baseline_windows()).
+    realtime/ calls this once, at calibration, with baseline_seconds=np.inf."""
     score = _log_rule_feature(feats, feature)
     times = feats.index.to_numpy(dtype=float)
-    baseline = score[times < times.min() + baseline_seconds]
-    if len(baseline) < 5:
-        print(f"  Note: fewer than 5 windows in the first {baseline_seconds:g} s, "
-              "using the whole recording as the baseline.")
+    baseline = score[baseline_windows(times, baseline_seconds)]
+    if len(baseline) < MIN_BASELINE_WINDOWS:
+        print(f"  Note: fewer than {MIN_BASELINE_WINDOWS} windows in a {baseline_seconds:g} s "
+              "baseline, using the whole recording as the baseline.")
         baseline = score
+    elif len(score) < _baseline_count(times, baseline_seconds):
+        print(f"  Note: only {len(score)} clean windows in the whole recording, fewer than "
+              f"a {baseline_seconds:g} s baseline needs, so all of them are the baseline.")
     # Median and MAD instead of mean and std: one bad window in the baseline
     # can't drag them around. 1.4826 x MAD equals the std for normal data.
     centre = baseline.median()
@@ -685,8 +747,9 @@ def evaluate(X, y, rules_feats=None, rule_feature="engagement", threshold=0.0,
 
     X, y         features and labels (from load_labels), one row per window
     rules_feats  channel-averaged features for the rules score, covering the
-                 whole recording (so the baseline is the real first minute,
-                 even when labels start later). Default: X.
+                 whole recording (so the baseline is the recording's real
+                 first minute of clean windows, even when labels start
+                 later). Default: X.
     smooth       the --smooth used to build X; widens the CV purge to match
     out_dir      if given, saves detector_results.csv, predictions.csv (one row
                  per scored window, see PREDICTION_COLUMNS) and rules_threshold.png
@@ -731,10 +794,9 @@ def evaluate(X, y, rules_feats=None, rule_feature="engagement", threshold=0.0,
         "rules": rules_full.reindex(X.index).to_numpy(),
         "rules_debounced": rules_debounced_full.reindex(X.index).to_numpy(),
     })
-    rf_times = rf.index.to_numpy(dtype=float)
-    n_base = int((rf_times < rf_times.min() + baseline_seconds).sum())
-    print(f"\nRules: {rule_feature} vs this person's baseline (first {baseline_seconds:g} s, "
-          f"{n_base} windows), focused if above {threshold:+g} baseline spreads.")
+    print(f"\nRules: {rule_feature} vs this person's baseline, focused if above "
+          f"{threshold:+g} baseline spreads.")
+    print(f"  Baseline: {describe_baseline(rf.index, baseline_seconds)}.")
     print(f"  Debounce: 'distracted' only after {k} distracted windows in a row "
           f"({k * step:g} s), never across a gap.")
 
@@ -854,7 +916,8 @@ def add_detector_arguments(parser):
     parser.add_argument("--threshold", type=float, default=0.0,
                         help="rules threshold in baseline spreads, fixed in advance (default: 0)")
     parser.add_argument("--baseline-seconds", type=float, default=BASELINE_SECONDS,
-                        help=f"personal baseline length (default: {BASELINE_SECONDS})")
+                        help="personal baseline: this many seconds of clean windows from "
+                             f"the start (default: {BASELINE_SECONDS})")
     parser.add_argument("--debounce", type=int, default=DEBOUNCE_K, metavar="K",
                         help=f"distracted only after K in a row (default: {DEBOUNCE_K})")
     parser.add_argument("--channels", choices=["mean", "regions", "each"], default="mean",

@@ -27,11 +27,16 @@ def test_live_rules_score_equals_offline_rules_score():
     live = ok_windows(profile, source, start_s=CAL_END)
 
     # Offline: Detection's own rules_score over the same I-3 rows, with the
-    # calibration windows as its baseline.
+    # calibration windows as its baseline. The offline baseline is the first
+    # baseline_seconds worth of clean windows, so ask for exactly as many
+    # windows as calibration kept: they come first, so those are the ones.
     table = pd.concat([w.rows for w in calibration + live])
     feats = focus_detector.to_features(table[focus_detector.TABLE_COLUMNS])
-    offline = focus_detector.rules_score(feats, "engagement",
-                                         baseline_seconds=CAL_END - feats.index.min())
+    step = focus_detector.window_step(feats.index)
+    baseline_seconds = len(calibration) * step
+    in_baseline = focus_detector.baseline_windows(feats.index, baseline_seconds)
+    assert sorted(feats.index[in_baseline]) == sorted(w.window_start for w in calibration)
+    offline = focus_detector.rules_score(feats, "engagement", baseline_seconds=baseline_seconds)
 
     # Live: one window at a time, against the baseline saved in the profile.
     detector = FocusDetector(profile)
