@@ -37,6 +37,9 @@ What it prints and saves:
         model | balanced acc | caught focused | caught distracted | chance | p | n windows
     which features did the work (the models' biggest weights, in plain English)
     outputs/detector_results.csv   the same results table
+    outputs/predictions.csv        one row per scored window: its label and every
+                                   model's call (out-of-fold for LR and LDA, with
+                                   P(focused)), to line the output up with the labels
     outputs/rules_threshold.png    rules accuracy vs threshold (a diagnostic only)
 
 Work areas (search for "TODO"):
@@ -442,13 +445,21 @@ def blocked_splits(times, n_splits=N_FOLDS, purge_seconds=WINDOW_SECONDS):
     return splits
 
 
-def cv_predict(model, X, y, splits):
+def cv_predict(model, X, y, splits, return_proba=False):
     """Out-of-fold predictions: each window is predicted by a model that never
     saw it or the windows overlapping it. Returns (predictions, number of
-    folds whose training part had only one class)."""
+    folds whose training part had only one class).
+
+    return_proba=True adds a third item: each window's out-of-fold P(focused),
+    from the same fitted models as the predictions. It is NaN in a fold that
+    had only one class to train on (no model was fitted there, only a guess).
+    The chance test calls this hundreds of times, so it skips the
+    probabilities unless asked.
+    """
     X = np.asarray(X, dtype=float)
     y = np.asarray(y, dtype=int)
     pred = np.ones(len(y), dtype=int)
+    proba = np.full(len(y), np.nan)
     one_class = 0
     for train, test in splits:
         classes = np.unique(y[train])
@@ -459,7 +470,13 @@ def cv_predict(model, X, y, splits):
             pred[test] = classes[0] if len(classes) else 1
             one_class += 1
             continue
-        pred[test] = clone(model).fit(X[train], y[train]).predict(X[test])
+        fitted = clone(model).fit(X[train], y[train])
+        pred[test] = fitted.predict(X[test])
+        if return_proba:
+            focused_column = list(fitted.classes_).index(1)
+            proba[test] = fitted.predict_proba(X[test])[:, focused_column]
+    if return_proba:
+        return pred, one_class, proba
     return pred, one_class
 
 
@@ -559,6 +576,13 @@ def permutation_null(y, observed, offsets, predict=None, fixed_pred=None):
 RESULT_COLUMNS = ["model", "balanced_acc", "caught_focused", "caught_distracted",
                   "chance_balanced_acc", "chance_focused", "chance_distracted",
                   "p_value", "n_windows", "n_permutations"]
+
+# predictions.csv: one row per scored window, the predictions the results table
+# is computed from (out-of-fold for LR and LDA). Probabilities are P(focused).
+# rules_z is the rules score in baseline spreads; rules = rules_z > threshold.
+PREDICTION_COLUMNS = ["window_start", "label", "rules_z", "rules", "rules_debounced",
+                      "lr_prob", "lr", "lda_prob", "lda"]
+MODEL_KEYS = {"Logistic regression": "lr", "LDA": "lda"}  # model name -> column prefix
 
 
 def results_markdown(results):
@@ -664,7 +688,8 @@ def evaluate(X, y, rules_feats=None, rule_feature="engagement", threshold=0.0,
                  whole recording (so the baseline is the real first minute,
                  even when labels start later). Default: X.
     smooth       the --smooth used to build X; widens the CV purge to match
-    out_dir      if given, saves detector_results.csv and rules_threshold.png
+    out_dir      if given, saves detector_results.csv, predictions.csv (one row
+                 per scored window, see PREDICTION_COLUMNS) and rules_threshold.png
 
     Returns the results table as a DataFrame.
     """
@@ -694,8 +719,18 @@ def evaluate(X, y, rules_feats=None, rule_feature="engagement", threshold=0.0,
     missing = X.index.difference(rf.index)
     if len(missing):
         raise ValueError(f"{len(missing)} labelled windows are missing from rules_feats")
-    rules_full = rules_predict(rf, rule_feature, threshold, baseline_seconds)
+    # The same as rules_predict(), but keeping the score itself for predictions.csv
+    rules_z_full = rules_score(rf, rule_feature, baseline_seconds)
+    rules_full = (rules_z_full > threshold).astype(int)
     rules_debounced_full = debounce(rules_full, k)  # over the whole recording, like live
+    # One row per scored window, filled in as each model runs (saved as predictions.csv)
+    predictions = pd.DataFrame({
+        "window_start": np.round(X.index.to_numpy(dtype=float), 3),
+        "label": y.to_numpy(),
+        "rules_z": rules_z_full.reindex(X.index).to_numpy(dtype=float),
+        "rules": rules_full.reindex(X.index).to_numpy(),
+        "rules_debounced": rules_debounced_full.reindex(X.index).to_numpy(),
+    })
     rf_times = rf.index.to_numpy(dtype=float)
     n_base = int((rf_times < rf_times.min() + baseline_seconds).sum())
     print(f"\nRules: {rule_feature} vs this person's baseline (first {baseline_seconds:g} s, "
@@ -734,7 +769,9 @@ def evaluate(X, y, rules_feats=None, rule_feature="engagement", threshold=0.0,
     Xv = X.to_numpy(dtype=float)
     for name, model in make_models().items():
         t0 = time.perf_counter()
-        pred, one_class = cv_predict(model, Xv, y, splits)
+        pred, one_class, proba = cv_predict(model, Xv, y, splits, return_proba=True)
+        key = MODEL_KEYS.get(name, name)
+        predictions[f"{key}_prob"], predictions[key] = proba, pred
         if one_class:
             print(f"  Note: {one_class} of {len(splits)} {name} folds had only one class "
                   "in training, so they guessed that class.")
@@ -764,6 +801,12 @@ def evaluate(X, y, rules_feats=None, rule_feature="engagement", threshold=0.0,
     if out_dir is not None:
         results.to_csv(out_dir / "detector_results.csv", index=False, float_format="%.4f")
         print(f"\nSaved results table -> {out_dir / 'detector_results.csv'}")
+        # Every scored window with its label and each model's call, so anyone
+        # can line the detector's output up against the labels over time
+        # (the dashboard's timeline reads this file)
+        predictions.reindex(columns=PREDICTION_COLUMNS).to_csv(
+            out_dir / "predictions.csv", index=False, float_format="%.4f")
+        print(f"Saved per-window predictions -> {out_dir / 'predictions.csv'}")
     print(f"Detector finished in {time.perf_counter() - started:.0f} s")
     return results
 

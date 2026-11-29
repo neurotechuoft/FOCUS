@@ -155,6 +155,29 @@ Each run saves a new profile version in `profiles/<user_id>/vN/` and a session f
 
 The interface names (I-1 to I-7) match the software design doc. The headset packet layout (I-1) and the wristband link are placeholders until Hardware confirms them.
 
+## Dashboard: run the pipeline and see detector vs labels
+
+A local web page that runs the two commands above for you and shows how the detector's calls compare with the real focused/distracted labels, window by window.
+
+```
+pip install -r starter/requirements.txt -r dashboard/requirements.txt
+streamlit run dashboard/app.py        # opens http://localhost:8501, on this computer only
+```
+
+1. **Sidebar · 1 Data:** pick a dataset (ds006768, or "Custom recording" for any EEG file), type the folder it is in (default `data/<dataset>`), then pick a subject and run. Folder empty? The page can list the files on OpenNeuro with their sizes, and downloads only after you confirm.
+2. **Sidebar · 2 Pipeline:** tick **Offline detector** (`pipeline/first_run.py`) and/or **Real-time replay** (`python -m realtime.replay`, calibrated on another run), set the options, press **Run**. The exact commands are shown, and the log streams in the page.
+3. **Read the tabs:**
+   - **Summary vs chance:** balanced accuracy of each model against its own measured chance level, with p.
+   - **Timeline:** true label, detector score, predicted label and right/wrong for every 2 s window on one time axis (drag to pan, scroll to zoom).
+   - **Signal:** θ/α/β per channel and which windows the artifact step dropped, and why.
+   - **Real-time session:** coverage, buzzes, false alarms per hour, drift → buzz delay and the t0 to t5 latency steps.
+   - **Across runs:** train on the other runs, test on each one.
+   - **History:** reopen any past run or session without re-running it.
+
+   At live speed (1× or 4×) a Live monitor updates every second.
+
+Already-processed runs in `outputs/` show up straight away. Runs made before `predictions.csv` existed need one more Run (tick "Reuse this run's band power table" and it takes about 15 s) before the Timeline can draw them. The dashboard only reads data folders. Its results go to `outputs/`, `sessions/` and `profiles/`, which git ignores. All its logic is in `dashboard/data.py` (no Streamlit), so it is tested without a browser.
+
 ## Tests and CI
 
 Run the same checks as CI from the repo folder before you push:
@@ -173,6 +196,7 @@ The tests protect:
 - the table format both scripts agree on (`tests/test_handoff_contract.py`);
 - the labels rule, the events-vs-EEG clock fix and safe downloads (`tests/test_labels_and_pipeline.py`);
 - the real-time loop (`tests/test_realtime_*.py`);
+- the dashboard's folder scanning, run commands and result readers (`tests/test_dashboard_data.py`);
 - that no EEG data, private folders, personal paths or emails get into the repo (`tests/test_repo_hygiene.py`).
 
 Adding a module? Add `tests/test_<module>.py` in the same pull request.

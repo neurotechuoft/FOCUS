@@ -18,8 +18,9 @@ What it does:
     wristband, faster than real time (--realtime paces it at 1x; then you can
     type d + Enter to dismiss a buzz).
  4. Prints a report and saves report.json and summary.png next to the CSVs
-    in sessions/<user_id>/<session_id>/. summary.png stands in for the
-    "History & profile" dashboard for now.
+    in sessions/<user_id>/<session_id>/, with a copy of --labels as labels.csv
+    so the session can be scored again later. The dashboard
+    (streamlit run dashboard/app.py) reads these folders.
 
 Options:
     --labels CSV          window_start,label (1 = focused, 0 = distracted) for FILE
@@ -33,6 +34,8 @@ Options:
     --line-freq 50        power-line frequency (default: from the file, else 60)
     --k 3 --cooldown 60 --snooze 300   feedback settings
     --realtime            pace the replay at 1x instead of as fast as possible
+    --speed 4             pace it at 4x real time instead (implies --realtime pacing;
+                          handy for watching a session live in the dashboard)
     --user-id ID          pseudonymous user id (default: made from the file name)
     --channels A,B,...    8 channel names to use (default Fp1,Fp2,F3,F4,Fz,Pz,O1,O2)
     --drop-prob 0.01      lose this share of chunks on purpose, to test gaps
@@ -53,6 +56,7 @@ Report (labelled numbers need --labels):
 import argparse
 import json
 import logging
+import shutil
 import sys
 from pathlib import Path
 
@@ -368,6 +372,8 @@ def parse_args(argv=None):
     p.add_argument("--cooldown", type=float, default=DEFAULT_COOLDOWN_S, help="seconds")
     p.add_argument("--snooze", type=float, default=DEFAULT_SNOOZE_S, help="seconds")
     p.add_argument("--realtime", action="store_true", help="pace at 1x real time")
+    p.add_argument("--speed", type=float,
+                   help="pace at this many times real time, e.g. 4 (implies paced replay)")
     p.add_argument("--user-id", help="pseudonymous user id (default: made from the file name)")
     p.add_argument("--channels", help="comma-separated montage (default: "
                    + ",".join(DEFAULT_MONTAGE) + ")")
@@ -378,9 +384,21 @@ def parse_args(argv=None):
     return p.parse_args(argv)
 
 
+def pacing(args):
+    """(paced, speed) from --realtime and --speed: --realtime alone is 1x,
+    --speed X is X times real time (with or without --realtime), neither is
+    as fast as possible."""
+    speed = getattr(args, "speed", None)
+    if speed is not None and not speed > 0:
+        sys.exit(f"--speed must be above 0 (got {speed:g}); leave it out for as fast as possible")
+    paced = bool(args.realtime or speed is not None)
+    return paced, (speed or 1.0)
+
+
 def run_replay(args):
     """Calibrate, replay, evaluate and save. Returns (SessionResult, report dict)."""
     channels = args.channels.split(",") if args.channels else None
+    paced, speed = pacing(args)
     print(f"Loading {args.file.name}")
     source = FileReplaySource(args.file, channels=channels, drop_prob=args.drop_prob)
     line_freq = args.line_freq or source.line_freq or DEFAULT_LINE_HZ
@@ -409,6 +427,9 @@ def run_replay(args):
           f"({'all of it' if cal_stop is None else f'first {cal_stop:g} s'}, {args.scorer} scorer)")
 
     band = SimulatedWristband()
+    chunk_args = {"start_s": start_s, "realtime": paced}
+    if getattr(args, "speed", None) is not None:
+        chunk_args["speed"] = speed       # the existing pacing code, at X times real time
     session = open_session(
         user_id, source, store=ProfileStore(args.profiles_dir), recalibrate=True,
         calibration=dict(chunks=cal_source.chunks(stop_s=cal_stop), ch_names=cal_source.ch_names,
@@ -416,9 +437,13 @@ def run_replay(args):
                          blink_policy=args.blink_policy, k=args.k, cooldown_s=args.cooldown, snooze_s=args.snooze,
                          source_info=cal_info),
         wristband=band, sessions_dir=args.sessions_dir, save_raw=args.save_raw,
-        chunk_args={"start_s": start_s, "realtime": args.realtime},
+        chunk_args=chunk_args,
         extra_meta={"replay": {"labels": args.labels.name if args.labels else None,
                                "calibration": cal_info}})
+    if args.labels:
+        # Keep the answer key with the session, so it can be scored again
+        # later (the dashboard's History view) even if outputs/ is cleaned up
+        shutil.copyfile(args.labels, session.folder / "labels.csv")
     profile = session.profile
     blink = blink_policy_summary(profile)
     print(f"  profile {profile.model_version}: threshold {profile.threshold:.2f}, "
@@ -426,8 +451,10 @@ def run_replay(args):
           f"calibration windows clean")
     for line in blink_policy_lines(blink):
         print(f"  {line}")
-    print(f"Replaying from {start_s:g} s ({'1x real time, type d + Enter to dismiss' if args.realtime else 'as fast as possible'})")
-    if args.realtime:
+    how = f"{speed:g}x real time, type d + Enter to dismiss" if paced else "as fast as possible"
+    print(f"Replaying from {start_s:g} s ({how})")
+    print(f"  session folder    {session.folder}", flush=True)   # the dashboard watches this
+    if paced:
         KeyboardDismiss(band)
     result = session.run()
 

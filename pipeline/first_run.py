@@ -37,6 +37,7 @@ Everything goes in outputs/<dataset>_sub-<id>/<recording>/ (git ignores outputs/
     ica_components.png         ICA maps (when ICA runs)
     labels.csv                 the answer key
     detector_results.csv       the results table
+    predictions.csv            every scored window: label, each model's call and P(focused)
     rules_threshold.png        the rules threshold diagnostic
 With --lapse-only the labels and detector files go in a lapse-only/ subfolder.
 """

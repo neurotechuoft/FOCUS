@@ -6,6 +6,11 @@ Session recorder: listens to the event bus and writes the session folder.
     ...
     recorder.stop()       # writes whatever is left and closes the files
 
+The CSV files are flushed to disk at least once a second (FLUSH_SECONDS), so
+another program (the dashboard's live monitor) can read a session while it is
+still running. Flushing happens on the recorder's own thread, never on the
+real-time path.
+
 Files in the session folder:
     features.csv   I-3 rows: window_start, channel, theta, alpha, beta, quality, blinks
     scores.csv     I-4 rows: window_start, score, confidence, state, model_version
@@ -22,7 +27,9 @@ sessions/ is gitignored. Session data is personal data: never commit it.
 
 import csv
 import json
+import queue
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +40,7 @@ EVENT_COLUMNS = ["t_wall", "t_stream", "event", "cmd_id", "detail"]
 EVENT_TOPICS = ("buzz", "ack", "dismiss", "false_alarm", "marker", "gap", "skip",
                 "session", "no_ack")
 _STOP = object()
+FLUSH_SECONDS = 1.0   # write buffered rows to disk at least this often (wall time)
 
 
 class SessionRecorder:
@@ -65,15 +73,26 @@ class SessionRecorder:
             files[name] = open(self.folder / f"{name}.csv", "w", newline="", encoding="utf-8")
             writers[name] = csv.DictWriter(files[name], fieldnames=columns)
             writers[name].writeheader()
+        last_flush = time.monotonic()
         try:
             while True:
-                event = self.inbox.get()
+                # Wait at most FLUSH_SECONDS, so a quiet stretch (a paced
+                # replay between windows) still gets its rows onto the disk
+                try:
+                    event = self.inbox.get(timeout=FLUSH_SECONDS)
+                except queue.Empty:
+                    event = None
                 if event is _STOP:
                     break
-                self._write(event, writers)
+                if event is not None:
+                    self._write(event, writers)
+                if time.monotonic() - last_flush >= FLUSH_SECONDS:
+                    for f in files.values():
+                        f.flush()
+                    last_flush = time.monotonic()
         finally:
             for f in files.values():
-                f.close()
+                f.close()   # close() flushes whatever is left
 
     def _write(self, event, writers):
         topic, payload = event.topic, event.payload

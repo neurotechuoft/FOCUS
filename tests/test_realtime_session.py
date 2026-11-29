@@ -169,3 +169,42 @@ def test_realtime_pacing_keeps_up_with_the_clock():
     chunks = list(source.chunks(realtime=True, speed=2.0))           # 2x real time
     assert 0.45 < time.perf_counter() - start < 2.0   # never early; slow CI may be late
     assert len(chunks) == 10
+
+
+def test_recorder_puts_rows_on_disk_while_the_session_runs(tmp_path):
+    """The dashboard's live monitor reads scores.csv during a session, so the
+    recorder must flush at least once a second, not only at stop()."""
+    import time
+
+    from realtime.bus import EventBus
+    from realtime.interfaces import FocusScore
+    from realtime.recorder import FLUSH_SECONDS, SessionRecorder
+
+    bus = EventBus()
+    recorder = SessionRecorder(bus, tmp_path / "session")
+    recorder.start()
+    try:
+        bus.publish("score", FocusScore(1.5, 0.8, 0.6, "focused", "u1/v1/rules"))
+        deadline = time.monotonic() + 3 * FLUSH_SECONDS + 2.0     # generous for slow CI
+        lines = []
+        scores = tmp_path / "session" / "scores.csv"   # the recorder's thread creates it
+        while time.monotonic() < deadline:
+            lines = scores.read_text().splitlines() if scores.exists() else []
+            if len(lines) == 2:
+                break
+            time.sleep(0.05)
+        assert len(lines) == 2 and lines[1].startswith("1.5,0.8,")   # before stop()
+    finally:
+        recorder.stop()
+    assert len(pd.read_csv(tmp_path / "session" / "scores.csv")) == 1
+
+
+def test_replay_speed_option_paces_the_replay():
+    from realtime.replay import pacing
+
+    assert pacing(parse_args(["x.edf"])) == (False, 1.0)                 # as fast as possible
+    assert pacing(parse_args(["x.edf", "--realtime"])) == (True, 1.0)    # 1x, as before
+    assert pacing(parse_args(["x.edf", "--speed", "4"])) == (True, 4.0)
+    assert pacing(parse_args(["x.edf", "--realtime", "--speed", "2"])) == (True, 2.0)
+    with pytest.raises(SystemExit):
+        pacing(parse_args(["x.edf", "--speed", "0"]))

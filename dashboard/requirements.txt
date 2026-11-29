@@ -1,0 +1,8 @@
+# The results dashboard's one extra package (everything else comes from
+# starter/requirements.txt). Install into the same environment as the pipeline:
+#     pip install -r starter/requirements.txt -r dashboard/requirements.txt
+# Then start it from the repo folder:
+#     streamlit run dashboard/app.py
+# Streamlit brings Altair (the charts) with it. CI doesn't install this: the
+# dashboard's logic lives in dashboard/data.py, which the tests use without it.
+streamlit>=1.50

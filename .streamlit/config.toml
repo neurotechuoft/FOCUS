@@ -1,0 +1,13 @@
+# Streamlit settings for the results dashboard (streamlit run dashboard/app.py).
+# Streamlit reads this file when you start it from the repo folder.
+
+[browser]
+# Don't send usage statistics to Streamlit
+gatherUsageStats = false
+
+[server]
+# Don't open a browser tab by itself; open the address it prints
+headless = true
+# Only this computer can open the dashboard (it can start pipeline runs)
+address = "localhost"
+port = 8501
