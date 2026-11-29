@@ -786,7 +786,8 @@ with tab_cross:
         summary_cr, per_run = data.load_cross_run(subject_dir, cr_lapse)
         if summary_cr is not None:
             st.markdown("Each run takes a turn as the test run; LR and LDA train on all the other "
-                        "runs, the rules use the run's own first minute as baseline.")
+                        "runs, the rules use the run's own first minute of clean windows "
+                        "as baseline.")
             shown = summary_cr.rename(columns={"mean_balanced_acc": "balanced_acc"})
             table, config = results_display(shown.assign(n_permutations=0))
             table["runs with p < 0.05"] = summary_cr["runs_above_chance_p05"].astype(str) + \

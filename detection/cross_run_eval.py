@@ -24,7 +24,8 @@ Options:
     --out-dir DIR          where the result CSVs go (default: the folder given)
 
 How each model is tested on a held-out run:
-    Rules             the run's own first minute is the baseline, nothing is trained
+    Rules             the run's own first minute of clean windows is the
+                      baseline (as in focus_detector.py), nothing is trained
     Rules + debounce  the same, K distracted windows in a row
     LR, LDA           trained on every other run, then predict this one
 
@@ -79,17 +80,20 @@ def baseline_z(feats, seconds):
 
 
 def load_run(folder, args):
-    print(f"{folder.name}: ", end="")
+    print(f"{folder.name}:")
     table = fd.load_table(folder / "band_power_table.csv")
     feats = fd.to_features(table, channels=args.channels, smooth=args.smooth)
+    rules_feats = fd.to_features(table)
+    print(f"  Rules baseline: {fd.describe_baseline(rules_feats.index, args.baseline_seconds)}")
     t = feats.index.to_numpy(dtype=float)
-    if (t < t.min() + args.baseline_seconds).sum() < 5:
-        print(f"(fewer than 5 clean windows in its first {args.baseline_seconds:g} s, so its "
-              "baseline is the whole run) ", end="")
     if args.normalize == "baseline":
+        if (t < t.min() + args.baseline_seconds).sum() < 5:
+            print(f"  ML z-scoring: fewer than 5 clean windows in its first "
+                  f"{args.baseline_seconds:g} s, so it uses the whole run")
         feats = baseline_z(feats, args.baseline_seconds)
+    print("  ", end="")
     X, y = fd.load_labels(folder / args.labels_name, feats)
-    return {"name": folder.name, "X": X, "y": y, "rules_feats": fd.to_features(table)}
+    return {"name": folder.name, "X": X, "y": y, "rules_feats": rules_feats}
 
 
 def main():

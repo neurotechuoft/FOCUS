@@ -183,6 +183,124 @@ def test_rules_predict_gives_0_or_1_for_every_window():
     assert set(np.unique(pred)) <= {0, 1}
 
 
+# ---------------------------------------------------------------------------
+# The rules score's personal baseline: the first minute of clean windows
+# ---------------------------------------------------------------------------
+def log_engagement(feats):
+    return np.log10(feats["engagement"])
+
+
+def settling_start_feats():
+    """Features of a 5 min recording whose first minute the artifact step mostly threw out.
+
+    Shaped like ds006768 sub-24 run-05: three clean windows at 2.5-3.5 s, then
+    nothing until one window at 72 s, then clean from 76 s on (an amplifier
+    settling before the task). The second half has twice the beta, so a
+    baseline that wrongly takes the whole recording lands somewhere else.
+    """
+    starts = np.round(0.5 * np.arange(616), 3)                   # 0 to 307.5 s
+    table = make_table(616, focused=(starts >= 150).astype(int), seed=4)
+    t = table["window_start"]
+    kept = ((t >= 2.5) & (t <= 3.5)) | (t == 72.0) | (t >= 76.0)
+    return fd.to_features(table[kept])
+
+
+def test_baseline_is_the_first_60_s_when_nothing_is_dropped():
+    feats = fd.to_features(make_table(300))                      # 0 to 149.5 s, all clean
+    times = feats.index.to_numpy(dtype=float)
+
+    in_baseline = fd.baseline_windows(times)
+
+    # The same windows the first 60 s always gave: 120 at the 0.5 s step
+    np.testing.assert_array_equal(in_baseline, times < times.min() + 60)
+    assert in_baseline.sum() == 120
+
+
+def test_baseline_carries_on_past_a_dropped_first_minute(capsys):
+    feats = settling_start_feats()
+    times = feats.index.to_numpy(dtype=float)
+    assert (times < times.min() + 60).sum() == 3                 # what the old rule had to go on
+
+    in_baseline = fd.baseline_windows(times)
+    centre, spread = fd.rule_baseline(feats)
+
+    # 60 s of clean windows: the 3 scraps, 72 s, then 76 s to 133.5 s
+    assert in_baseline.sum() == 120
+    assert times[in_baseline].max() == 133.5
+    assert not in_baseline[times > 133.5].any()
+    expected = log_engagement(feats)[in_baseline]
+    assert centre == pytest.approx(expected.median())
+    assert spread == pytest.approx(1.4826 * (expected - expected.median()).abs().median())
+    # ... and not the whole recording, which the extra beta later on pulls up
+    assert abs(centre - log_engagement(feats).median()) > 0.05
+    assert "Note" not in capsys.readouterr().out                 # no fallback happened
+
+
+def test_baseline_fills_in_for_windows_dropped_inside_the_first_minute():
+    table = make_table(300)
+    table = table[(table["window_start"] < 20) | (table["window_start"] >= 30)]  # 10 s dropped
+    times = fd.to_features(table).index.to_numpy(dtype=float)
+
+    in_baseline = fd.baseline_windows(times)
+
+    # Still 60 s of clean data, running 10 s later to make up for the gap
+    assert in_baseline.sum() == 120
+    assert times[in_baseline].max() == 69.5
+
+
+def test_rules_score_uses_the_baseline_after_the_dropped_minute():
+    feats = settling_start_feats()
+    centre, spread = fd.rule_baseline(feats)
+
+    z = fd.rules_score(feats)
+
+    np.testing.assert_allclose(z, (log_engagement(feats) - centre) / spread)
+    # Measured against the start, the second half (more beta) is clearly "more focused"
+    assert z[z.index >= 150].median() > 1
+
+
+def test_short_recording_uses_all_of_it_and_says_so(capsys):
+    feats = fd.to_features(make_table(50))                       # 25 s, under a minute
+
+    centre, _ = fd.rule_baseline(feats)
+
+    assert fd.baseline_windows(feats.index).all()
+    assert centre == pytest.approx(log_engagement(feats).median())
+    note = capsys.readouterr().out
+    assert "only 50 clean windows in the whole recording" in note
+    assert "the whole recording" in fd.describe_baseline(feats.index)
+
+
+def test_tiny_baseline_falls_back_to_the_whole_recording(capsys):
+    feats = fd.to_features(make_table(300))
+
+    centre, _ = fd.rule_baseline(feats, baseline_seconds=1.0)    # 2 windows, too few
+
+    assert centre == pytest.approx(log_engagement(feats).median())
+    assert "fewer than 5 windows" in capsys.readouterr().out
+
+
+def test_infinite_baseline_is_every_window_without_a_note(capsys):
+    # realtime/ calibration: every clean calibration window is the baseline
+    feats = settling_start_feats()
+
+    centre, _ = fd.rule_baseline(feats, baseline_seconds=np.inf)
+
+    assert fd.baseline_windows(feats.index, np.inf).all()
+    assert centre == pytest.approx(log_engagement(feats).median())
+    assert capsys.readouterr().out == ""
+    assert fd.describe_baseline(feats.index, np.inf).startswith("every clean window")
+
+
+def test_baseline_description_says_where_it_really_is():
+    dropped = fd.describe_baseline(settling_start_feats().index)
+    clean = fd.describe_baseline(fd.to_features(make_table(300)).index)
+
+    assert "120 windows, 2.5 to 133.5 s" in dropped
+    assert "runs past the first 60 s" in dropped
+    assert clean == "the first 60 s of clean windows (120 windows, 0 to 59.5 s)"
+
+
 def test_random_labels_score_near_chance():
     # If anything here beats a coin flip by much, something is leaking.
     feats = fd.to_features(make_table(n_windows=400, seed=1))

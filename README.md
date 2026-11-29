@@ -127,10 +127,13 @@ python detection/cross_run_eval.py outputs/ds006768_sub-24              # train 
 | option | what it does |
 |---|---|
 | `--rule-feature engagement` | rules score: `engagement` (higher = focused), `theta_beta` or `alpha_beta` (higher = less focused) |
+| `--baseline-seconds 60` | the rules score's personal baseline: the first 60 s of clean windows (120 at the 0.5 s step), see below |
 | `--debounce 3` | "distracted" only after K distracted windows in a row, like the wristband |
 | `--channels regions` | ML features per head region (`each` = every channel) instead of the average |
 | `--smooth 4` | average the ML features over the last N windows |
 | `--permutations 200` | chance test: labels slid in time and the models re-run; `0` skips it |
+
+The rules score is personal: each window is compared with the median and spread (MAD) of this person's baseline, the first 60 s of clean windows of the recording. If the artifact step threw out part of the first minute, the baseline carries on past it until it has 60 s of clean data, so a few scraps left at the very start can't stand in for a whole minute. (In ds006768 sub-24 run-05, everything from 4 s to 72 s was dropped while the amplifier settled, so the baseline runs from 2.5 s to 133.5 s.) A recording with less than 60 s of clean windows uses all of them, and says so. The detector prints which windows its baseline used. Live calibration uses every clean calibration window instead.
 
 Chance is measured, not assumed. Windows overlap, so the cross-validation uses blocks of time in order (no shuffling) and leaves a gap around each test block. The rules threshold is fixed in advance (0 = your own baseline). `outputs/rules_threshold.png` is only a diagnostic: picking the threshold from it would be grading the rule on the answers you tuned it with.
 
