@@ -6,7 +6,7 @@ A wearable that reads EEG in real time and gives a small wrist vibration when it
 > Compiled from the Software subsystem's weekly meeting slides, its Workstreams doc in Drive, and the 2026–27 subsystem member role postings, and refreshed every Saturday morning (Toronto time). The copy in the team repo (`Documentation/PROJECT_FOCUS.md`) is regenerated on every refresh, so edits made there are overwritten. Post corrections in the group chat instead.
 > Sections 1–7 hold durable facts, section 8 is the current status, and section 9 has one entry per meeting.
 
-**Last updated:** 2026-11-28 (Toronto)
+**Last updated:** 2026-12-05 (Toronto)
 
 ---
 
@@ -97,13 +97,16 @@ Not a fit if you prefer hands-on hardware/software over literature review and ex
 
 | Interface / parameter | Current plan (starting design, not locked) |
 |---|---|
-| Input from Hardware | EEG, target **8 channels @ 250 Hz**. Final specs depend on Hardware (custom EEG board confirmed at the Nov 15 concept review) |
+| Input from Hardware | EEG, **8 channels @ 250 Hz**, likely raw counts (from the sync with Hardware, Meeting #4). Custom EEG board confirmed at the Nov 15 concept review. Still open: data file template, sample counter, session length |
+| Connection | USB first, then Bluetooth (BLE). The board only streams data (added in Meeting #4) |
 | Windowing | **2 s windows, sliding every 0.5 s** |
 | Update rate | Focus estimate updated every 0.5 s |
 | Debounce | Buzz only if drift lasts several consecutive updates |
-| Latency target | Buzz within about **2 s** of drift |
-| Output to Hardware | A signal telling the haptic wristband to buzz |
-| Platform | **Python on a laptop** to start |
+| Latency target | Buzz within about **2 s** of drift. Measured at the first test |
+| Output to Hardware | We send "distracted" and the haptic wristband buzzes |
+| Platform | Python in **Google Colab**, online (changed in Meeting #4; was Python on a laptop) |
+| Data storage | Continuous checks, kept with the Colab work (added in Meeting #4) |
+| Shared dataset | **Dots Task** (64 channels, 1000 Hz, 25 people, 7 GB; easiest labels; needs a 50 Hz notch). Backups: gradCPT, ROAMM (chosen in Meeting #4) |
 
 **Detection plan** (to be tested and improved):
 1. Turn raw signal into **theta (4–8 Hz), alpha (8–12 Hz), beta (13–30 Hz)** power.
@@ -142,11 +145,11 @@ Labels file for Detection: `window_start, label` with `1 = focused`, `0 = distra
 | Misc./Workstreams \| Software Subsystem Project FOCUS | `1hlz5dTGmBeWbD1fUnT3uVuyl2yzDqFFjiz5RUPNrkQA` | Google Doc: who is on each Software workstream (the source for section 2) |
 | Misc./Attendance \| Project FOCUS \| Software Subsytem | `1bI5dKps_hynZECaGdev0veCxtq3_db2rDScF3yD1Hfs` | Google Sheet |
 
-The **Lit Review Table** mentioned in the slides (it has a Papers tab, goal about 20 rows, and a Datasets tab where the shared dataset is logged) is not in this folder as of 2026-11-21. Meeting #3 points to a **shared-dataset brainstorm doc in Tasks → Week 3**.
+The **Lit Review Table** mentioned in the slides (it has a Papers tab, goal about 20 rows, and a Datasets tab where the shared dataset is logged) is not in this folder as of 2026-11-21. The shared dataset chosen in Meeting #4 is the **Dots Task** (backups: gradCPT, ROAMM). Meeting #3 points to a **shared-dataset brainstorm doc in Tasks → Week 3**.
 
 ## 6. Team rules & conventions
 
-- **Meetings:** Saturdays, **4:00 pm Toronto time, 1 hour**, starting at "T-Time". In person (downtown; Nov 28 is **Gerstein Library, Room 2000, 2nd floor**) and online alternate. In person, demos are shown by plugging into the room's TV. Calendar invites go to utoronto.ca emails.
+- **Meetings:** Saturdays, **4:00 pm Toronto time, 1 hour**, starting at "T-Time". In person (downtown) and online are meant to alternate; so far every Software meeting has been online (the final Meeting #4 deck lists Nov 28 as online, not Gerstein Library as first planned). The first in-person session is the Dec 7 design freeze at SS2111. Calendar invites go to utoronto.ca emails.
 - **Meeting format:** 5 min updates · 10 min learn something together · 30 min workstream progress · 10 min blockers · 5 min action items.
 - **Can't attend?** Give a heads-up in the group chat. Stuck? Post in the chat **before Saturday**.
 - **GitHub:** all code lives in `neurotechuoft/FOCUS`. From Week 2 on: work on your own branch, open a pull request, and someone reviews it before merging. Nothing goes straight to main.
@@ -158,21 +161,24 @@ The **Lit Review Table** mentioned in the slides (it has a Papers tab, goal abou
 
 ## 7. Timeline & milestones
 
-Tentative. It follows the project proposal. Latest status is from Meeting #4 (2026-11-28).
+Tentative. It follows the project proposal. Latest status is from Meeting #5 (2026-12-05).
 
-| Date | Milestone | Status (as of 2026-11-28) |
+| Date | Milestone | Status (as of 2026-12-05) |
 |---|---|---|
 | Nov 7 | Kickoff, Software team onboarded | Done |
 | Nov 15 | Initial concept review: leadership confirmed custom EEG board + haptic wristband. Software input: Python on a laptop, rules first with ML alongside | Done |
 | Nov 21 | Week 2 subteam tasks check-in; 2 paper summaries each in the Lit Review Table (goal about 20 rows) | Done (reviewed in Meeting #3; 12 papers in the table by Meeting #4) |
 | Nov 25 | ~~Signal sends Detection clean band power table v1~~ | Dropped (no longer in the revised Meeting #3 deck) |
-| Nov 28 | Week 3 subteam tasks due; vote on the shared dataset; first full run together (in person); pick top 3 brain signals for Neuroscience; split the Dec 7 slides | Today (Meeting #4) |
-| Nov 30 (Mon) | Lit review complete: biomarkers and attention task picked, top 3 brain signals sent to Neuroscience. Feeds **Paper 1** | Monday |
-| Dec 5 | Prototype + first detector: both pieces working on public data, pushed to GitHub before the meeting (**hard deadline, no extensions**), a one-page pipeline design, and each owner's Dec 7 slide filled in. Online rehearsal Dec 5 | Next week |
-| Dec 3–7 | **System design freeze** (Dec 7): present to Hardware and Neuroscience, set winter goals | Up next |
-| Dec 9 on | Exams | n/a |
-| Jan 29 | Live streaming (date added in Meeting #4, winter goals slide) | Planned |
-| Feb 8 | Demo (date added in Meeting #4, winter goals slide). First focus detector: simple rules + ML | Planned |
+| Nov 28 | Week 3 check-in; shared dataset chosen (**Dots Task**; backups gradCPT, ROAMM); first full run together; Dec 7 slides split (Meeting #4, online) | Done |
+| Nov 30 (Mon) | Lit review complete: biomarkers and attention task picked, top 3 brain signals sent to Neuroscience. Feeds **Paper 1** | Past (late papers still accepted until Dec 7) |
+| Dec 5 | Prototype + first detector, scaled down in Meeting #4 to **one recording, end to end**, pushed to GitHub before the meeting (hard deadline). Online rehearsal of the Dec 7 slides (Meeting #5) | Today; loose ends close by Mon Dec 7, 6 pm |
+| Dec 7 (Mon) | **Cross-Subsystem Design Freeze: 6 pm, SS2111, in person, attendance mandatory** (arrive 5:50 pm). Hardware, Neuroscience and Software each show progress and winter goals are locked. Software presents 20–25 min, everyone their own slide | Up next |
+| Dec 8 – Jan 3 | Break and exams. No software work, no new tasks until January | n/a |
+| Jan 4–10 | Shared Colab notebook; everyone runs one recording end to end | Planned |
+| Jan 11–24 | Signal: whole dataset cleaned. Detection: labels for everyone | Planned |
+| Jan 25 – Feb 7 | Rules vs. LR vs. LDA, per person, each vs. chance | Planned |
+| Feb 8 | Show our first accuracy at cross-subsystem meeting #3 (changed in Meeting #4; the earlier Jan 29 live-streaming date is no longer in the deck) | Planned |
+| Feb 9–13 | Freeze the model before reading week. No work over reading week | Planned |
 | Mar | V1 end to end: real-time detection + buzz. Midpoint review | Planned |
 | Apr | Testing, refining, write-up. Pilot if ethics is approved | Planned |
 | Oct 2026 / Feb 2027 | Twice-yearly general meetings | n/a |
@@ -183,45 +189,60 @@ Tentative. It follows the project proposal. Latest status is from Meeting #4 (20
 |---|---|
 | Sat Nov 14 | Online |
 | Sat Nov 21 | Online (changed from downtown) |
-| Sat Nov 28 | **Downtown, Gerstein Library, Room 2000 (2nd floor)**, first in-person meeting. Bring your laptop with your code |
+| Sat Nov 28 | Online (changed in Meeting #4; first planned for Gerstein Library, Room 2000) |
 | Sat Dec 5 | Online, rehearsal of the Dec 7 design freeze slides |
-| After | Keeps alternating online / in person |
+| Mon Dec 7 | **6 pm, SS2111, in person:** Cross-Subsystem Design Freeze, mandatory |
+| After | No meetings or tasks until January (break Dec 8 – Jan 3) |
 
 ## 8. Current status & open action items
 
-*Rewritten on every sync. Reflects the newest deck: Meeting #4, 2026-11-28 (deck prepared before the meeting; outcomes such as the dataset vote are not in it).*
+*Rewritten on every sync. Reflects the newest deck: Meeting #5, 2026-12-05 (deck prepared before the meeting).*
 
-**Phase:** one week to the Dec 5 prototype. At Meeting #4 (in person) the team votes on one shared dataset, does its first end-to-end run together, picks the top 3 brain signals, and splits the Dec 7 design freeze slides. After today everyone works on the same data.
+**Phase:** rehearsal and loose ends before the **Cross-Subsystem Design Freeze on Mon Dec 7, 6 pm, SS2111 (in person, mandatory)**. No new tasks: exams come first, and nothing new starts until January (break Dec 8 – Jan 3). The shared dataset is the **Dots Task** and everything now runs in Google Colab.
 
-**Open action items:**
-- [ ] **Signal Processing (hard deadline Sat Dec 5, pushed to GitHub before the meeting):** `clean_eeg.py` running on the shared dataset; `band_power_table.csv` for every recording; one before vs. after plot; how many windows got dropped and why.
-- [ ] **Detection & ML (hard deadline Sat Dec 5, pushed to GitHub before the meeting):** labels for focused vs. distracted; rules score vs. LR vs. LDA in one table; balanced accuracy and each class vs. chance; which features did the work.
-- [ ] **Dec 7 slide owners (fill in your slide by Sat Dec 5, hard deadline; swap with someone if needed):** Our pipeline: Jerry, Audrey, Alp · Signal results: Miles, Haeun · ML results: Ian, Ibrahim · What we need (asks for Hardware and Neuroscience): Rayyan, Abbey · Winter goals (live streaming Jan 29, demo Feb 8): Krish, Thanika.
-- [ ] **Everyone who hasn't yet:** add your 2 papers to the Lit Review Table by **Mon Nov 30**.
-- [ ] **Top 3 brain signals** to Neuroscience by **Nov 30**.
-- [ ] **Everyone:** switch to the shared dataset this week.
-- [ ] **Everyone:** your own branch and a pull request. No pushing straight to main.
-- [ ] **Next meeting Sat Dec 5, online:** rehearse the Dec 7 design freeze slides together.
+**Open action items (everything in before Mon Dec 7, 6 pm):**
+- [ ] **Your Dec 7 slide:** filled in, both guide boxes deleted. Owners: Shrena: Where software is at · Jerry: Our pipeline · Audrey: Cleaning the signal · Haeun: Handling blinks · Alp: Windows to features · Miles: Our dataset · Ian: Labels + rules score · Ibrahim: ML results · Rayyan: Asks for Hardware · Abbey: Asks for Neuro · Krish: January plan · Thanika: Mid Feb model goal.
+- [ ] **Speaker notes:** written out, about 250 words (2–3 min per slide).
+- [ ] **Dec 5 code:** pushed through a pull request (never straight to main). Signal: `clean_eeg.py` on one recording of the shared dataset, its `band_power_table.csv`, one before vs. after plot, blinks by threshold flag vs. ICA. Detection: focused/distracted labels, rules score and LR on that table, balanced accuracy and each class vs. chance.
+- [ ] **Dataset trouble?** Switch to gradCPT or ROAMM and say so in the group chat.
+- [ ] **Lit review:** your 2 papers in the Lit Review Table, if they aren't yet.
+- [ ] **Mon Dec 7:** arrive at SS2111 by **5:50 pm** with a charged laptop and your speaker notes. Can't make it? Tell Shrena on Dec 5 so someone can present your slide (case by case only).
+- [ ] **January (first week back, Jan 4–10):** shared Colab notebook; everyone runs one recording end to end.
 
-**Open questions:** Which dataset won the vote (MEMA was the listed option; its "relaxing" condition isn't the same as distracted)? Which 3 brain signals were picked? What did the first end-to-end run score? Per-person models vs. one model for everyone (the papers found per-person models worked better). Hardware interface: how much data does the device send, and what are the delay and timing requirements (raised in Meeting #3)?
+**Open questions:** Which 3 brain signals were picked and sent to Neuroscience (not recorded in the decks)? What did the first end-to-end run score? Hardware interface still open: data file template, sample counter, session length. When does live streaming from the board start (the Jan 29 date is no longer in the plan)?
 
 ## 9. Meeting log
 
 *One entry per meeting deck, newest first. Each entry is a summary, not a transcript. Open the source deck for full detail.*
 
-### Meeting #4: 2026-11-28 (Sat), Downtown, Gerstein Library, Room 2000 (first in-person meeting)
+### Meeting #5: 2026-12-05 (Sat), Online, rehearsal day
+Source: [2026/12/05 | Meeting #5](https://docs.google.com/presentation/d/1aYgRoCGfQ0CbdbQQUvTB8NQKJYpsuIBTT6C_05IUv2Y/edit) · led by Shrena Sribalan
+
+- **Agenda:** quick check-in, rehearse the Dec 7 slides, feedback, loose ends, design freeze.
+- **No new tasks:** exams come first. This week is only practice and closing out what's open; nothing new until January.
+- **Rehearsal (2 min each, timed, 30 s warning), run order:** Shrena: Where software is at → Jerry: Our pipeline → Audrey: Cleaning the signal → Haeun: Handling blinks → Alp: Windows to features → Miles: Our dataset → Ian: Labels + rules score → Ibrahim: ML results → Rayyan: Asks for Hardware → Abbey: Asks for Neuro → Krish: January plan → Thanika: Mid Feb model goal. Everyone presents from their own slide in the Dec 7 deck.
+- **Loose ends, all due before Mon Dec 7, 6 pm:** slide filled in with both guide boxes deleted; speaker notes written out (about 250 words); Dec 5 code pushed through a pull request; your 2 lit review papers in if they aren't yet.
+- **Dataset trouble?** Switch to gradCPT or ROAMM and say so in the group chat.
+- **Design freeze logistics:** Mon Dec 7, 6 pm, SS2111, in person. Arrive 5:50 pm to set up. Bring a charged laptop and your speaker notes. Attendance mandatory; if you can't make it, tell Shrena today. Software presents 20–25 min, everyone their own slide.
+- **Decisions:** no new work until January; Dec 7 run order fixed; gradCPT and ROAMM are the fallback datasets.
+
+### Meeting #4: 2026-11-28 (Sat), Online
 Source: [2026/11/28 | Meeting #4](https://docs.google.com/presentation/d/1Ps5Jhz0JufCFsDGOVBsxEzID9Q7PX3nhAvfs1rAXCPg/edit) · led by Shrena Sribalan
 
+- *Entry rewritten from the deck's final version (edited during the meeting). The deck now lists the meeting as online; it was first planned for Gerstein Library.*
+- **Hardware interface (from the sync with Hardware):** 8 channels, 250 Hz, likely raw counts; USB first, then Bluetooth (BLE); code runs in Google Colab and the board only streams data; we send "distracted" and the wristband buzzes; buzz within 2 s, measured at the first test; data storage is continuous checks kept with the Colab work. Still open: data file template, sample counter, session length.
+- **Design freeze date set:** Cross-Subsystem Design Freeze on Mon Dec 7, 6 pm, SS2111, in person, attendance mandatory. Every subsystem shows progress and winter goals are locked. Software gets 20–25 min.
+- **Winter plan (working model by mid Feb, no work over break or reading week, everything in Colab):** Dec 8 – Jan 3 break; Jan 4–10 shared Colab notebook, everyone runs one recording end to end; Jan 11–24 Signal cleans the whole dataset and Detection labels everyone; Jan 25 – Feb 7 rules vs. LR vs. LDA per person, each vs. chance; Feb 8 show first accuracy at cross-subsystem meeting #3; Feb 9–13 freeze the model.
+
 - **Agenda:** Week 3 check-in, top 3 brain signals, pick our dataset, first run together, Dec 5 tasks + slides, action items.
-- **Week 3 check-in (plug into the TV, rough is fine):** Signal shows `clean_eeg()` on their data, a before vs. after plot and how many windows were dropped. Each Detection pair shows its labels rule, rules score, LR vs. LDA and how each did against chance. Check every Detection pair is filled.
+- **Week 3 check-in (screen share, rough is fine):** Signal shows `clean_eeg()` on their data, a before vs. after plot and how many windows were dropped. Each Detection pair shows its labels rule, rules score, LR vs. LDA and how each did against chance. Check every Detection pair is filled.
 - **Lit review (12 papers so far, closes Mon Nov 30):** alpha used in 12/12, theta 11/12, beta 10/12, delta 5/12, gamma 5/12. Alpha was the most useful single feature (Jin 2019); prefrontal theta alone beat all bands combined (Sahu 2024); per-person models worked while one model for everyone struggled (Dhindsa 2019, Lai 2024). Top 3 signals are picked today and sent to Neuroscience by Nov 30.
-- **Shared dataset vote:** must have EEG during an attention task, a way to tell focused vs. distracted, an events file with timings, and be free to download. Listed option: MEMA (public, 20 people, 32 channels, made for online learning; catch: "relaxing" isn't the same as distracted), plus anything added to the brainstorm doc. Vote by hands; ties go to the one Detection can label most easily. After today everyone uses the same data.
-- **First run together:** download one recording → `clean_eeg.py` makes `band_power_table.csv` → `focus_detector.py` with the table and `labels.csv` → read balanced accuracy and each class vs. chance. Goal: one real number on screen before leaving.
-- **Milestones:** lit review completes Monday (Nov 30); prototype Dec 5 is next week; design freeze Dec 7 is up next.
-- **Dec 5 deliverables (HARD deadline, pushed to GitHub by Sat Dec 5 before the meeting, no extensions):** Signal: `clean_eeg.py` on the shared dataset, a band power table for every recording, one before vs. after plot, windows dropped and why. Detection: focused/distracted labels, rules vs. LR vs. LDA in one table, balanced accuracy and each class vs. chance, which features did the work.
-- **Dec 7 slide owners (picked at random, swaps allowed):** pipeline: Jerry, Audrey, Alp; Signal results: Miles, Haeun; ML results: Ian, Ibrahim; What we need from Hardware and Neuroscience: Rayyan, Abbey; Winter goals (live streaming Jan 29, demo Feb 8): Krish, Thanika. Fill in by Dec 5.
-- **Next meeting:** Dec 5, online, rehearsal of the design freeze slides.
-- **Decisions (as planned in the deck):** one shared dataset from today on; Dec 5 is a hard deadline; Dec 7 slide owners assigned; winter goal dates Jan 29 (live streaming) and Feb 8 (demo).
+- **Shared dataset vote (in the chat; must have an attention task, focused vs. distracted labels, an events file, free):** MEMA (Shrena): 32 ch, 500 Hz, 20 people, but relaxing isn't distracted. Dots task (Thanika): 64 ch, 1000 Hz, 25 people, 7 GB, easiest labels, 50 Hz notch. gradCPT (Jerry): 64 ch, 5000 Hz, 28 people, 172 GB, too big for Colab. ROAMM (Haeun, Neuro): 64 ch, 2 kHz, 44 people, 47 GB, self-reported mind wandering. Two Neuroscience picks (auditory, 30 people; learning, 78): no focus labels ready. **Chosen: Dots Task. Backups: gradCPT, ROAMM.**
+- **First run together (on screen share):** download one recording → `clean_eeg.py` makes `band_power_table.csv` → `focus_detector.py` with the table and `labels.csv` → read balanced accuracy and each class vs. chance. Goal: one real number on screen before leaving.
+- **Dec 5 deliverables, scaled down to one recording end to end (the rest moves to January; HARD deadline, pushed to GitHub by Sat Dec 5 before the meeting, no extensions):** Signal: `clean_eeg.py` on one recording of the shared dataset, its `band_power_table.csv`, one before vs. after plot, blinks by threshold flag vs. ICA. Detection: focused/distracted labels, rules score and LR on that table, balanced accuracy and each class vs. chance. Anything more is a bonus.
+- **Dec 7 slides, one per person, 2–3 min each from speaker notes:** Shrena: Where software is at; Jerry: Our pipeline; Audrey: Cleaning the signal; Haeun: Handling blinks; Alp: Windows to features; Miles: Our dataset; Ian: Labels + rules score; Ibrahim: ML results; Rayyan: Asks for Hardware; Abbey: Asks for Neuro; Krish: January plan; Thanika: Mid Feb model goal. Slide and notes due Sat Dec 5.
+- **Action items:** Dec 5 work, slide and notes (hard deadline Dec 5); add your 2 papers by Mon Nov 30; switch to the shared dataset this week; branches and pull requests only.
+- **Decisions:** shared dataset is the Dots Task; code runs in Google Colab; Dec 5 scope cut to one recording; one Dec 7 slide per person; design freeze is Mon Dec 7, 6 pm, SS2111; winter plan targets a working model by mid Feb (the earlier Jan 29 live-streaming date is gone from the deck).
 
 ### Meeting #3: 2026-11-21 (Sat), Online
 Source: [2026/11/21 | Meeting #3](https://docs.google.com/presentation/d/1OaBhV9qLyRLYkK0GYQ_EL-avDLwjJozhRNAeDpwTRLg/edit) · led by Shrena Sribalan
