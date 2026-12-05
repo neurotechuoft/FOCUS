@@ -72,8 +72,8 @@ def load_eeg(path):
 # ---------------------------------------------------------------------------
 # Step 2: clean (YOUR CODE)
 # ---------------------------------------------------------------------------
-def clean_eeg(raw):
-    """Return a cleaned copy of the recording."""
+def clean_eeg(raw, use_ica=True):
+    """Return a cleaned copy of the recording (filters always, ICA only if use_ica)."""
     raw = raw.copy()
 
     # TODO 1: bandpass filter. Keep roughly 1 to 40 Hz.
@@ -82,12 +82,14 @@ def clean_eeg(raw):
     raw = raw.filter(l_freq=1, h_freq=40, verbose="error")
 
     # TODO 2: notch filter at 60 Hz (power lines in Canada are 60 Hz).
+    # but slect notch based on which country did the recording
     # Hint: raw.notch_filter(freqs=..., verbose="error")
     # Check: if your bandpass already stops at 40 Hz, does the notch still
     # change anything? Write down what you find.
-    raw = raw.notch_filter(freqs=60, verbose="error")
+    raw = raw.notch_filter(freqs=50, verbose="error") #australia power lines is 50 Hz
 
-    raw = remove_artifacts_ica(raw)
+    if use_ica:
+        raw = remove_artifacts_ica(raw)
     return raw
 
 
@@ -104,14 +106,18 @@ def remove_artifacts_ica(raw):
     # MNE tutorial: search "mne repairing artifacts with ICA".
     ica = mne.preprocessing.ICA(n_components=15, random_state=0)
     ica.fit(raw)
-    # # look for the one that's strong at the front
-    # figs = ica.plot_components(show=False)
-    # figs = figs if isinstance(figs, list) else [figs]
-    # OUT_DIR.mkdir(exist_ok=True)
-    # for i, fig in enumerate(figs):
-    #     fig.savefig(OUT_DIR / f"ica_components_{i}.png", dpi=150)
-    ica.exclude = [11,14]     # the blink component number(s)
-    raw = ica.apply(raw)
+    eog_idx, scores = ica.find_bads_eog(raw, ch_name=["Fp1", "Fp2"], verbose="error")
+    print("ICA suggests eye components:", eog_idx)
+    fig = ica.plot_sources(raw, picks=[1, 3, 9], start=30, stop=40, show=False)
+    fig.savefig(OUT_DIR / "ica_sources.png", dpi=150)
+    # look for the one that's strong at the front
+    figs = ica.plot_components(show=False)
+    figs = figs if isinstance(figs, list) else [figs]
+    OUT_DIR.mkdir(exist_ok=True)
+    for i, fig in enumerate(figs):
+        fig.savefig(OUT_DIR / f"ica_components_{i}.png", dpi=150)
+    ica.exclude = [1,9]     # the blink component number(s)
+    raw = ica.apply(raw.copy())  # copy, so the filtered-only recording stays untouched
     return raw
 
 
@@ -137,19 +143,22 @@ def is_bad_window(window_uv):
     # 150 microvolts is a common starting point. Try a few values and see how
     # many windows get thrown out. Losing more than about 20% is too strict.
     ptp = window_uv.max(axis=1) - window_uv.min(axis=1)
-    return bool((ptp > 125).any())
+    return bool((ptp > 200).any())
 
 
 # ---------------------------------------------------------------------------
 # Step 4: band power per window (done for you)
 # ---------------------------------------------------------------------------
-def band_power_table(raw):
+def band_power_table(raw, use_threshold=True):
+    """Return (table, list of start times of the windows thrown out)."""
     sfreq = raw.info["sfreq"]
     rows, n_total, n_bad = [], 0, 0
+    rejected = []
     for start, window in make_windows(raw):
         n_total += 1
-        if is_bad_window(window):
+        if use_threshold and is_bad_window(window):
             n_bad += 1
+            rejected.append(start)
             continue
         freqs, psd = welch(window, fs=sfreq, nperseg=window.shape[1])
         for ch_idx, ch_name in enumerate(raw.ch_names):
@@ -161,26 +170,124 @@ def band_power_table(raw):
 
     print(f"  {n_total} windows, {n_bad} thrown out as bad "
           f"({100 * n_bad / max(n_total, 1):.0f}%)")
-    return pd.DataFrame(rows, columns=TABLE_COLUMNS)
+    return pd.DataFrame(rows, columns=TABLE_COLUMNS), rejected
 
+
+def merge_spans(starts, length=WINDOW_SECONDS):
+    """Turn overlapping rejected windows into a few (start, end) stretches."""
+    spans = []
+    for s in sorted(starts):
+        if spans and s <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], s + length)
+        else:
+            spans.append([s, s + length])
+    return spans
+
+
+def plot_before_after(raw, clean, rejected, method, channel="Fp1", start=30, duration=10):
+    """Save one figure: a stretch of one channel and the average spectrum, before vs after.
+
+    Red shading = windows the threshold threw out. The "after" spectrum uses only
+    the windows that were kept.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Patch
+
+    sfreq = raw.info["sfreq"]
+    a, b = int(start * sfreq), int((start + duration) * sfreq)
+    t = raw.times[a:b]
+    before = raw.get_data(picks=channel)[0, a:b] * 1e6   # volts -> microvolts
+    after = clean.get_data(picks=channel)[0, a:b] * 1e6
+    before = before - before.mean()   # raw has slow drift; centre it so both fit on one axis
+
+    spans = merge_spans(rejected)
+
+    fig, (ax_time, ax_psd) = plt.subplots(2, 1, figsize=(12, 8))
+
+    for s, e in spans:
+        if e > start and s < start + duration:
+            ax_time.axvspan(max(s, start), min(e, start + duration),
+                            color="tab:red", alpha=0.15, lw=0)
+    ax_time.plot(t, before, color="0.6", lw=0.8, label="before")
+    ax_time.plot(t, after, color="tab:blue", lw=0.8, label="after")
+    handles, labels = ax_time.get_legend_handles_labels()
+    if spans:
+        handles.append(Patch(color="tab:red", alpha=0.15))
+        labels.append("thrown out")
+    ax_time.set(title=f"[{method}] {channel}, {start}-{start + duration} s",
+                xlabel="time (s)", ylabel="µV")
+    ax_time.legend(handles, labels, loc="upper right")
+
+    # Mark thrown-out stretches so the "after" spectrum skips them
+    kept = clean.copy()
+    if spans:
+        kept.set_annotations(mne.Annotations(
+            onset=[s for s, _ in spans],
+            duration=[e - s for s, e in spans],
+            description=["BAD_window"] * len(spans)))
+
+    psd_before = raw.compute_psd(fmax=70, verbose="error")
+    psd_after = kept.compute_psd(fmax=70, reject_by_annotation=True, verbose="error")
+    ax_psd.semilogy(psd_before.freqs, psd_before.get_data().mean(axis=0) * 1e12,
+                    color="0.6", label="before")
+    ax_psd.semilogy(psd_after.freqs, psd_after.get_data().mean(axis=0) * 1e12,
+                    color="tab:blue", label="after")
+    for f in (1, 40, 50):
+        ax_psd.axvline(f, color="0.85", ls="--", lw=0.8)
+    ax_psd.set(title=f"[{method}] Power spectrum, average of all channels",
+               xlabel="frequency (Hz)", ylabel="power (µV²/Hz, log scale)")
+    ax_psd.legend(loc="upper right")
+
+    fig.tight_layout()
+    out = OUT_DIR / f"before_after_{method}.png"
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
+    print(f"  Saved plot -> {out}")
 
 # ---------------------------------------------------------------------------
+# Which artifact method(s) to run:
+#   ica       = ICA only, keep every window
+#   threshold = no ICA, throw out windows over the limit
+#   both      = ICA, then throw out windows still over the limit
+#   all       = run all three, one after the other
+METHODS = ["ica", "threshold", "both"]
+
+
 def main():
     if len(sys.argv) < 2:
-        print("Usage: python signal_processing/clean_eeg.py path/to/file.edf")
+        print("Usage: python signal_processing/clean_eeg.py path/to/file.edf [ica|threshold|both|all]")
         sys.exit(1)
+
+    choice = sys.argv[2] if len(sys.argv) > 2 else "all"
+    if choice not in METHODS + ["all"]:
+        print(f"Unknown method '{choice}'. Use one of: ica, threshold, both, all")
+        sys.exit(1)
+    methods = METHODS if choice == "all" else [choice]
 
     OUT_DIR.mkdir(exist_ok=True)
     raw = load_eeg(sys.argv[1])
-    print("Cleaning")
-    clean = clean_eeg(raw)
-    print("Building band power table")
-    table = band_power_table(clean)
 
-    out = OUT_DIR / "band_power_table.csv"
-    table.to_csv(out, index=False)
-    print(f"\nSaved {len(table)} rows -> {out}")
-    print(table.head())
+    print("Filtering")
+    filtered = clean_eeg(raw, use_ica=False)
+    with_ica = None
+    if any(m in ("ica", "both") for m in methods):
+        print("Running ICA")
+        with_ica = remove_artifacts_ica(filtered)
+
+    for method in methods:
+        print(f"\n=== {method} ===")
+        clean = with_ica if method in ("ica", "both") else filtered
+        use_threshold = method in ("threshold", "both")
+        table, rejected = band_power_table(clean, use_threshold=use_threshold)
+        plot_before_after(raw, clean, rejected, method)
+
+        out = OUT_DIR / f"band_power_table_{method}.csv"
+        table.to_csv(out, index=False)
+        print(f"  Saved {len(table)} rows -> {out}")
+
+    # Detection reads band_power_table.csv: give it the last method that ran
+    table.to_csv(OUT_DIR / "band_power_table.csv", index=False)
+    print(f"\nAlso saved the '{methods[-1]}' table as {OUT_DIR / 'band_power_table.csv'} for Detection")
 
 
 if __name__ == "__main__":
