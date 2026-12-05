@@ -58,6 +58,12 @@ def load_eeg(path):
     print(f"Loading {path}")
     raw = mne.io.read_raw(path, preload=True, verbose="error")
     raw.pick("eeg")  # keep only EEG channels
+    if "PPG" in raw.ch_names: # PPG sensor was attached in this study. PPG is an unused device slot that holds no signal so i removed it.
+        raw.drop_channels("PPG")
+    # set the positions of each electrode to be able to plot in ica.plot_components() 
+    # i used the standardized one since no specification was given in the dataset.
+    # however, the cap that they used to collect the data justifies choosing the standard setting
+    raw.set_montage("standard_1005", match_case=False, on_missing="ignore", verbose="error")
     print(f"  {len(raw.ch_names)} channels, {raw.info['sfreq']:.0f} Hz, "
           f"{raw.times[-1] / 60:.1f} minutes")
     return raw
@@ -73,13 +79,13 @@ def clean_eeg(raw):
     # TODO 1: bandpass filter. Keep roughly 1 to 40 Hz.
     # Hint: raw.filter(l_freq=..., h_freq=..., verbose="error")
     # Why: removes slow drift (sweat, movement) and high-frequency muscle noise.
-    print("  TODO 1 not done: bandpass filter")
+    raw = raw.filter(l_freq=1, h_freq=40, verbose="error")
 
     # TODO 2: notch filter at 60 Hz (power lines in Canada are 60 Hz).
     # Hint: raw.notch_filter(freqs=..., verbose="error")
     # Check: if your bandpass already stops at 40 Hz, does the notch still
     # change anything? Write down what you find.
-    print("  TODO 2 not done: 60 Hz notch")
+    raw = raw.notch_filter(freqs=60, verbose="error")
 
     raw = remove_artifacts_ica(raw)
     return raw
@@ -96,7 +102,16 @@ def remove_artifacts_ica(raw):
     #   raw = ica.apply(raw)
     # If the dataset has EOG channels, ica.find_bads_eog(raw) can pick them for you.
     # MNE tutorial: search "mne repairing artifacts with ICA".
-    print("  TODO 4 not done: ICA artifact removal")
+    ica = mne.preprocessing.ICA(n_components=15, random_state=0)
+    ica.fit(raw)
+    # # look for the one that's strong at the front
+    # figs = ica.plot_components(show=False)
+    # figs = figs if isinstance(figs, list) else [figs]
+    # OUT_DIR.mkdir(exist_ok=True)
+    # for i, fig in enumerate(figs):
+    #     fig.savefig(OUT_DIR / f"ica_components_{i}.png", dpi=150)
+    ica.exclude = [11,14]     # the blink component number(s)
+    raw = ica.apply(raw)
     return raw
 
 
@@ -121,7 +136,8 @@ def is_bad_window(window_uv):
     #   return bool((ptp > 150).any())
     # 150 microvolts is a common starting point. Try a few values and see how
     # many windows get thrown out. Losing more than about 20% is too strict.
-    return False
+    ptp = window_uv.max(axis=1) - window_uv.min(axis=1)
+    return bool((ptp > 125).any())
 
 
 # ---------------------------------------------------------------------------

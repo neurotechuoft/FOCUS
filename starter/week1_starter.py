@@ -20,11 +20,18 @@ Setup (starter task 1):
       pip install mne numpy scipy matplotlib
 """
 
+'''
+notes for myself
+a .set file holds the recordings metadata (channel names, sampling rate, number of samples, event list).
+its the file i open.
+
+a .fdt file has the The raw EEG numbers (voltage and timepoint for every channel).
+'''
 import sys
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import mne
+import mne # an open-source Python package designed for exploring, visualizing, and analyzing human neurophysiological data
 import numpy as np
 
 # Brain wave bands we care about (in Hz). Slow -> fast.
@@ -45,7 +52,7 @@ OUT_DIR = Path("week1_outputs")
 def load_eeg(path=None):
     if path:
         print(f"Loading your file: {path}")
-        raw = mne.io.read_raw(path, preload=True, verbose="error")
+        raw = mne.io.read_raw(path, preload=True, verbose="error") # verbose is what will be printed. this means it will print errors and warnings only.
         source = Path(path).name
     else:
         print("No file given, downloading the example recording (only the first time)...")

@@ -16,3 +16,5 @@ __pycache__/
 *.vmrk
 *.eeg
 *.fif
+
+sub-009*
