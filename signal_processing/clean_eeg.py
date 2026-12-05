@@ -64,6 +64,10 @@ def load_eeg(path):
     # i used the standardized one since no specification was given in the dataset.
     # however, the cap that they used to collect the data justifies choosing the standard setting
     raw.set_montage("standard_1005", match_case=False, on_missing="ignore", verbose="error")
+    # Drop the last 2 s: the final second has a huge artifact (~26,000 uV on sub-09 run-01)
+    # from the recording being stopped. Left in, it takes over ICA (99.8% of the variance).
+    # The extra second is margin, since filtering smears the spike backwards.
+    raw.crop(tmax=raw.times[-1] - 2)
     print(f"  {len(raw.ch_names)} channels, {raw.info['sfreq']:.0f} Hz, "
           f"{raw.times[-1] / 60:.1f} minutes")
     return raw
@@ -108,7 +112,7 @@ def remove_artifacts_ica(raw):
     ica.fit(raw)
     eog_idx, scores = ica.find_bads_eog(raw, ch_name=["Fp1", "Fp2"], verbose="error")
     print("ICA suggests eye components:", eog_idx)
-    fig = ica.plot_sources(raw, picks=[1, 3, 9], start=30, stop=40, show=False)
+    fig = ica.plot_sources(raw, picks=[0, 7], start=20, stop=50, show=False)
     fig.savefig(OUT_DIR / "ica_sources.png", dpi=150)
     # look for the one that's strong at the front
     figs = ica.plot_components(show=False)
@@ -116,7 +120,9 @@ def remove_artifacts_ica(raw):
     OUT_DIR.mkdir(exist_ok=True)
     for i, fig in enumerate(figs):
         fig.savefig(OUT_DIR / f"ica_components_{i}.png", dpi=150)
-    ica.exclude = [1,9]     # the blink component number(s)
+    # sub-09 run-01 (after cropping): 0 = blink, 7 = sideways eye movement.
+    # These numbers change for every recording, so recheck them each time.
+    ica.exclude = [0, 7]
     raw = ica.apply(raw.copy())  # copy, so the filtered-only recording stays untouched
     return raw
 
