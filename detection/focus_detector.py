@@ -77,18 +77,47 @@ def load_labels(path, feats):
     return joined.drop(columns="label"), joined["label"].astype(int)
 
 
-def make_labels_from_events():
-    # TODO 1 (labels pair): write labels.csv for our shared dataset.
-    # Steps:
-    #   1. Find the task events (raw.annotations in MNE, or the events.tsv
-    #      file that comes with OpenNeuro datasets).
-    #   2. Decide what counts as distracted: an error, a slow reaction time
-    #      (for example slower than the person's own 75th percentile), or
-    #      a "mind wandering" probe answer if the dataset has one.
-    #   3. Give each 2 s window the label of the trial it overlaps most.
-    #   4. Save window_start,label to labels.csv.
-    # Write down your rule in the Week 2 doc. Everyone needs to know it.
-    raise NotImplementedError
+def make_labels_from_events(events_path, out_path="labels.csv",
+                            duration_s=None, window_s=2.0, step_s=0.5):
+    """Write labels.csv (window_start, label) from a MOM events.tsv.
+
+    Rule (dots task, ds006768):
+      focused    (1) = a hit whose reaction time is at or under the person's
+                       own 75th percentile of hit times (a fast hit)
+      distracted (0) = miss, late_response, or false_alarm
+      skipped        = correct_rejection (no response, no information) and
+                       slow hits (too ambiguous)
+    Each window gets the label of the trial it overlaps most. Windows that
+    overlap no labelled trial by at least half a window are left out.
+    """
+    ev = pd.read_csv(events_path, sep="\t", na_values="n/a")
+    rt = ev["response_time"]
+    fast_cutoff = rt[ev["outcome"] == "hit"].quantile(0.75)
+
+    focused = (ev["outcome"] == "hit") & (rt <= fast_cutoff)
+    distracted = ev["outcome"].isin(["miss", "late_response", "false_alarm"])
+    trials = ev[focused | distracted].assign(
+        label=focused[focused | distracted].astype(int),
+        end=lambda d: d["onset"] + d["duration"],
+    )
+
+    if duration_s is None:
+        duration_s = ev["onset"].max() + ev["duration"].iloc[-1]
+    starts = np.arange(0, duration_s - window_s + 1e-9, step_s)
+
+    rows = []
+    for t in starts:
+        overlap = (np.minimum(trials["end"], t + window_s)
+                   - np.maximum(trials["onset"], t)).clip(lower=0)
+        if overlap.max() >= window_s / 2:
+            rows.append({"window_start": round(float(t), 3),
+                         "label": int(trials["label"].iloc[overlap.values.argmax()])})
+
+    out = pd.DataFrame(rows, columns=["window_start", "label"])
+    out.to_csv(out_path, index=False)
+    print(f"Saved {len(out)} labelled windows to {out_path} "
+          f"({out['label'].sum()} focused, {(1 - out['label']).sum()} distracted)")
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -146,6 +175,10 @@ def evaluate(X, y):
 
 # ---------------------------------------------------------------------------
 def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--make-labels":
+        # python detection/focus_detector.py --make-labels events.tsv [labels.csv]
+        make_labels_from_events(sys.argv[2], *(sys.argv[3:4]))
+        return
     if len(sys.argv) < 2:
         print("Usage: python detection/focus_detector.py band_power_table.csv [labels.csv]")
         sys.exit(1)
