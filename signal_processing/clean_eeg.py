@@ -97,8 +97,12 @@ def clean_eeg(raw, use_ica=True):
     return raw
 
 
-def remove_artifacts_ica(raw):
-    """Artifact method B: ICA to remove blinks (and maybe jaw clenches)."""
+def remove_artifacts_ica(raw, eyetracking_path=None):
+    """Artifact method B: ICA to remove blinks (and maybe jaw clenches).
+
+    If eyetracking_path is given, the components are also checked against the
+    eye tracker (see check_eye_components) before they are removed.
+    """
     # TODO 4: use ICA to find and remove the blink component.
     # Hints:
     #   ica = mne.preprocessing.ICA(n_components=15, random_state=0)
@@ -123,8 +127,104 @@ def remove_artifacts_ica(raw):
     # sub-09 run-01 (after cropping): 0 = blink, 7 = sideways eye movement.
     # These numbers change for every recording, so recheck them each time.
     ica.exclude = [0, 7]
+    if eyetracking_path is not None:
+        check_eye_components(raw, ica, eyetracking_path)
     raw = ica.apply(raw.copy())  # copy, so the filtered-only recording stays untouched
     return raw
+
+
+# ---------------------------------------------------------------------------
+# Check the eye components against the eye tracker
+# ---------------------------------------------------------------------------
+def eyetracking_path_for(edf_path):
+    """The Dots eye-tracking file that sits next to an EEG file, or None."""
+    path = Path(str(edf_path).replace("_eeg.edf", "_recording-eyetracking_physio.tsv.gz"))
+    return path if path.exists() else None
+
+
+def load_gaze(path, raw):
+    """Left-eye gaze on the EEG's time axis.
+
+    The file has no header: x position, y position, pupil size (pixels, pixels,
+    a.u.), sampled at 1000 Hz and starting at the same moment as the EEG
+    (task-MOM_recording-eyetracking_physio.json). When the tracker loses the
+    pupil, mostly during blinks, the row is n/a.
+    Returns (x position with gaps filled in, True where the pupil was lost).
+    """
+    gaze = pd.read_csv(path, sep="\t", header=None, names=["x", "y", "pupil"], na_values="n/a")
+    gaze_times = np.arange(len(gaze)) / 1000.0
+    lost = gaze["x"].isna().to_numpy()
+    x = gaze["x"].interpolate(limit_direction="both").to_numpy()
+    # Put both on the EEG's time axis (the EEG was trimmed, so it is a bit shorter)
+    x = np.interp(raw.times, gaze_times, x)
+    lost = np.interp(raw.times, gaze_times, lost.astype(float)) > 0.5
+    return x, lost
+
+
+def check_eye_components(raw, ica, eyetracking_path, start=20, duration=30):
+    """Score every ICA component against the eye tracker, print it, save a plot.
+
+    blink r : how closely the component follows the moments the tracker lost
+              the pupil (blinks). A blink component should score highest.
+    gaze r  : how closely it follows horizontal eye position, leaving out the
+              blinks. A sideways-eye-movement component should score highest.
+    Both signals get the same 1-40 Hz filter as the EEG, so they're compared
+    like for like.
+    """
+    import matplotlib.pyplot as plt
+
+    sfreq = raw.info["sfreq"]
+    x, lost = load_gaze(eyetracking_path, raw)
+    x_f = mne.filter.filter_data(x, sfreq, 1, 40, verbose="error")
+    blink_f = mne.filter.filter_data(lost.astype(float), sfreq, 1, 40, verbose="error")
+
+    # Leave out the gaze samples near a blink: the filled-in gaps there aren't real eye movement
+    near_blink = np.convolve(lost, np.ones(int(0.2 * sfreq)), mode="same") > 0
+    sources = ica.get_sources(raw).get_data()
+
+    print(f"\nEye-tracker check ({eyetracking_path.name}), "
+          f"pupil lost {100 * lost.mean():.1f}% of the time")
+    print("  component   blink r   gaze r")
+    scores = []
+    for i, s in enumerate(sources):
+        blink_r = np.corrcoef(s, blink_f)[0, 1]
+        gaze_r = np.corrcoef(s[~near_blink], x_f[~near_blink])[0, 1]
+        scores.append((blink_r, gaze_r))
+        mark = "  <- excluded" if i in ica.exclude else ""
+        print(f"  ICA{i:03d}    {blink_r:+.2f}     {gaze_r:+.2f}{mark}")
+    blink_best = int(np.argmax([abs(b) for b, _ in scores]))
+    gaze_best = int(np.argmax([abs(g) for _, g in scores]))
+    print(f"  Best match for blinks: ICA{blink_best:03d}. "
+          f"Best match for sideways gaze: ICA{gaze_best:03d}.")
+
+    # Plot: the blink component over the blinks, the gaze component over eye position
+    a, b = int(start * sfreq), int((start + duration) * sfreq)
+    t = raw.times[a:b]
+    z = lambda v: (v - v.mean()) / v.std()
+    fig, axes = plt.subplots(2, 1, figsize=(12, 6), sharex=True)
+    for ax, comp, label in ((axes[0], blink_best, "blinks"), (axes[1], gaze_best, "gaze")):
+        r = scores[comp][0] if label == "blinks" else scores[comp][1]
+        sign = np.sign(r) or 1  # ICA's sign is arbitrary, so flip it to line up
+        ax.plot(t, sign * z(sources[comp, a:b]), color="tab:blue", lw=0.8,
+                label=f"ICA{comp:03d} (r = {abs(r):.2f})")
+        if label == "blinks":
+            ymin, ymax = ax.get_ylim()
+            ax.fill_between(t, ymin, ymax, where=lost[a:b], color="tab:red", alpha=0.2,
+                            lw=0, label="eye tracker lost the pupil")
+            ax.set_title("Blink component vs moments the eye tracker lost the pupil")
+        else:
+            ax.plot(t, z(x[a:b]), color="tab:orange", lw=1, label="horizontal eye position")
+            ax.set_title("Sideways-eye component vs horizontal eye position")
+        ax.set_ylabel("z-score")
+        ax.legend(loc="upper right")
+    axes[1].set_xlabel("time (s)")
+    fig.tight_layout()
+    OUT_DIR.mkdir(exist_ok=True)
+    out = OUT_DIR / "ica_vs_eyetracking.png"
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
+    print(f"  Saved plot -> {out}")
+    return scores
 
 
 # ---------------------------------------------------------------------------
@@ -278,7 +378,7 @@ def main():
     with_ica = None
     if any(m in ("ica", "both") for m in methods):
         print("Running ICA")
-        with_ica = remove_artifacts_ica(filtered)
+        with_ica = remove_artifacts_ica(filtered, eyetracking_path_for(sys.argv[1]))
 
     for method in methods:
         print(f"\n=== {method} ===")
