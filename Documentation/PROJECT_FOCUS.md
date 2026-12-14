@@ -6,7 +6,7 @@ A wearable that reads EEG in real time and gives a small wrist vibration when it
 > Compiled from the Software subsystem's weekly meeting slides, its Workstreams doc in Drive, and the 2026–27 subsystem member role postings, and refreshed every Saturday morning (Toronto time). The copy in the team repo (`Documentation/PROJECT_FOCUS.md`) is regenerated on every refresh, so edits made there are overwritten. Post corrections in the group chat instead.
 > Sections 1–7 hold durable facts, section 8 is the current status, and section 9 has one entry per meeting.
 
-**Last updated:** 2026-12-05 (Toronto)
+**Last updated:** 2026-12-14 (Toronto)
 
 ---
 
@@ -161,9 +161,9 @@ The **Lit Review Table** mentioned in the slides (it has a Papers tab, goal abou
 
 ## 7. Timeline & milestones
 
-Tentative. It follows the project proposal. Latest status is from Meeting #5 (2026-12-05).
+Tentative. It follows the project proposal. Latest plan is from Meeting #5 (2026-12-05, final deck).
 
-| Date | Milestone | Status (as of 2026-12-05) |
+| Date | Milestone | Status (as of 2026-12-14) |
 |---|---|---|
 | Nov 7 | Kickoff, Software team onboarded | Done |
 | Nov 15 | Initial concept review: leadership confirmed custom EEG board + haptic wristband. Software input: Python on a laptop, rules first with ML alongside | Done |
@@ -171,9 +171,9 @@ Tentative. It follows the project proposal. Latest status is from Meeting #5 (20
 | Nov 25 | ~~Signal sends Detection clean band power table v1~~ | Dropped (no longer in the revised Meeting #3 deck) |
 | Nov 28 | Week 3 check-in; shared dataset chosen (**Dots Task**; backups gradCPT, ROAMM); first full run together; Dec 7 slides split (Meeting #4, online) | Done |
 | Nov 30 (Mon) | Lit review complete: biomarkers and attention task picked, top 3 brain signals sent to Neuroscience. Feeds **Paper 1** | Past (late papers still accepted until Dec 7) |
-| Dec 5 | Prototype + first detector, scaled down in Meeting #4 to **one recording, end to end**, pushed to GitHub before the meeting (hard deadline). Online rehearsal of the Dec 7 slides (Meeting #5) | Today; loose ends close by Mon Dec 7, 6 pm |
-| Dec 7 (Mon) | **Cross-Subsystem Design Freeze: 6 pm, SS2111, in person, attendance mandatory** (arrive 5:50 pm). Hardware, Neuroscience and Software each show progress and winter goals are locked. Software presents 20–25 min, everyone their own slide | Up next |
-| Dec 8 – Jan 3 | Break and exams. No software work, no new tasks until January | n/a |
+| Dec 5 | Prototype + first detector, scaled down in Meeting #4 to **one recording, end to end**, pushed to GitHub before the meeting (hard deadline). Online rehearsal of the Dec 7 slides (Meeting #5) | Done (loose ends were due Mon Dec 7, 6 pm) |
+| Dec 7 (Mon) | **Cross-Subsystem Design Freeze: 6 pm, SS2111, in person, attendance mandatory** (arrive by 6 pm, changed in the final Meeting #5 deck from 5:50). Hardware, Neuroscience and Software each show progress and winter goals are locked. Software presents 20–25 min, everyone their own slide | Past (no deck records the outcome yet) |
+| Dec 8 – Jan 3 | Break and exams. No software work, no new tasks until January | Current |
 | Jan 4–10 | Shared Colab notebook; everyone runs one recording end to end | Planned |
 | Jan 11–24 | Signal: whole dataset cleaned. Detection: labels for everyone | Planned |
 | Jan 25 – Feb 7 | Rules vs. LR vs. LDA, per person, each vs. chance | Planned |
@@ -196,20 +196,15 @@ Tentative. It follows the project proposal. Latest status is from Meeting #5 (20
 
 ## 8. Current status & open action items
 
-*Rewritten on every sync. Reflects the newest deck: Meeting #5, 2026-12-05 (deck prepared before the meeting).*
+*Rewritten on every sync. Reflects the newest deck: Meeting #5, 2026-12-05 (final version, edited through meeting day).*
 
-**Phase:** rehearsal and loose ends before the **Cross-Subsystem Design Freeze on Mon Dec 7, 6 pm, SS2111 (in person, mandatory)**. No new tasks: exams come first, and nothing new starts until January (break Dec 8 – Jan 3). The shared dataset is the **Dots Task** and everything now runs in Google Colab.
+**Phase:** **winter break (Dec 8 – Jan 3): no software work and no new tasks until January.** The Cross-Subsystem Design Freeze was Mon Dec 7, 6 pm, SS2111 (in person, mandatory); no deck since records how it went. Everything from the Dec 5/Dec 7 list (each person's slide, ~250-word speaker notes, Dec 5 code through a pull request, 2 lit review papers) was due Mon Dec 7, 6 pm and is now past due; the decks don't record whether it all landed.
 
-**Open action items (everything in before Mon Dec 7, 6 pm):**
-- [ ] **Your Dec 7 slide:** filled in, both guide boxes deleted. Owners: Shrena: Where software is at · Jerry: Our pipeline · Audrey: Cleaning the signal · Haeun: Handling blinks · Alp: Windows to features · Miles: Our dataset · Ian: Labels + rules score · Ibrahim: ML results · Rayyan: Asks for Hardware · Abbey: Asks for Neuro · Krish: January plan · Thanika: Mid Feb model goal.
-- [ ] **Speaker notes:** written out, about 250 words (2–3 min per slide).
-- [ ] **Dec 5 code:** pushed through a pull request (never straight to main). Signal: `clean_eeg.py` on one recording of the shared dataset, its `band_power_table.csv`, one before vs. after plot, blinks by threshold flag vs. ICA. Detection: focused/distracted labels, rules score and LR on that table, balanced accuracy and each class vs. chance.
-- [ ] **Dataset trouble?** Switch to gradCPT or ROAMM and say so in the group chat.
-- [ ] **Lit review:** your 2 papers in the Lit Review Table, if they aren't yet.
-- [ ] **Mon Dec 7:** arrive at SS2111 by **5:50 pm** with a charged laptop and your speaker notes. Can't make it? Tell Shrena on Dec 5 so someone can present your slide (case by case only).
-- [ ] **January (first week back, Jan 4–10):** shared Colab notebook; everyone runs one recording end to end.
+**Open action items (January, first weeks back):**
+- [ ] **Jan 4–10:** shared Colab notebook; everyone runs one recording of the Dots Task end to end.
+- [ ] **Jan 11–24:** Signal: whole dataset cleaned. Detection: labels for everyone.
 
-**Open questions:** Which 3 brain signals were picked and sent to Neuroscience (not recorded in the decks)? What did the first end-to-end run score? Hardware interface still open: data file template, sample counter, session length. When does live streaming from the board start (the Jan 29 date is no longer in the plan)?
+**Open questions:** How did the Dec 7 design freeze go, and what feedback did Hardware and Neuroscience give Software? Which 3 brain signals were picked and sent to Neuroscience (not recorded in the decks)? What did the first end-to-end run score? Hardware interface still open: data file template, sample counter, session length. When does live streaming from the board start (the Jan 29 date is no longer in the plan)?
 
 ## 9. Meeting log
 
@@ -218,12 +213,13 @@ Tentative. It follows the project proposal. Latest status is from Meeting #5 (20
 ### Meeting #5: 2026-12-05 (Sat), Online, rehearsal day
 Source: [2026/12/05 | Meeting #5](https://docs.google.com/presentation/d/1aYgRoCGfQ0CbdbQQUvTB8NQKJYpsuIBTT6C_05IUv2Y/edit) · led by Shrena Sribalan
 
+- *Entry rewritten from the deck's final version (edited through meeting day).*
 - **Agenda:** quick check-in, rehearse the Dec 7 slides, feedback, loose ends, design freeze.
 - **No new tasks:** exams come first. This week is only practice and closing out what's open; nothing new until January.
 - **Rehearsal (2 min each, timed, 30 s warning), run order:** Shrena: Where software is at → Jerry: Our pipeline → Audrey: Cleaning the signal → Haeun: Handling blinks → Alp: Windows to features → Miles: Our dataset → Ian: Labels + rules score → Ibrahim: ML results → Rayyan: Asks for Hardware → Abbey: Asks for Neuro → Krish: January plan → Thanika: Mid Feb model goal. Everyone presents from their own slide in the Dec 7 deck.
 - **Loose ends, all due before Mon Dec 7, 6 pm:** slide filled in with both guide boxes deleted; speaker notes written out (about 250 words); Dec 5 code pushed through a pull request; your 2 lit review papers in if they aren't yet.
 - **Dataset trouble?** Switch to gradCPT or ROAMM and say so in the group chat.
-- **Design freeze logistics:** Mon Dec 7, 6 pm, SS2111, in person. Arrive 5:50 pm to set up. Bring a charged laptop and your speaker notes. Attendance mandatory; if you can't make it, tell Shrena today. Software presents 20–25 min, everyone their own slide.
+- **Design freeze logistics:** Mon Dec 7, 6 pm, SS2111, in person. **Arrive by 6** (the pre-meeting deck said 5:50 pm) with a charged device and your speaker notes. Attendance mandatory; if you can't make it, tell Shrena today. Software presents 20–25 min, everyone their own slide.
 - **Decisions:** no new work until January; Dec 7 run order fixed; gradCPT and ROAMM are the fallback datasets.
 
 ### Meeting #4: 2026-11-28 (Sat), Online
